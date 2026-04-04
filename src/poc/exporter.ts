@@ -20,7 +20,7 @@
  */
 
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer'
-import { drawGolfOverlay, drawTracerArc } from './VideoCompositor'
+import { drawTracerArc } from './VideoCompositor'
 
 interface Point {
   x: number
@@ -54,7 +54,7 @@ export async function exportVideo(options: ExportOptions): Promise<Blob> {
 
   // Create an offscreen canvas for compositing
   const canvas = new OffscreenCanvas(width, height)
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.getContext('2d') as unknown as CanvasRenderingContext2D
   if (!ctx) throw new Error('Could not create canvas context')
 
   // Set up mp4-muxer
@@ -71,8 +71,6 @@ export async function exportVideo(options: ExportOptions): Promise<Blob> {
   })
 
   // Set up VideoEncoder
-  const encodedChunks: { chunk: EncodedVideoChunk; meta?: EncodedVideoChunkMetadata }[] = []
-
   const encoder = new VideoEncoder({
     output: (chunk, meta) => {
       muxer.addVideoChunk(chunk, meta)
