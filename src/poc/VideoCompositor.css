@@ -1,0 +1,242 @@
+/* ===== Compositor ===== */
+.compositor {
+  background: var(--cc-surface);
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  overflow: hidden;
+}
+
+/* Import */
+.compositor-import {
+  padding: 80px 40px;
+}
+
+.import-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 60px 40px;
+  border: 2px dashed var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  text-align: center;
+  color: var(--cc-warm-gray);
+}
+
+.import-dropzone h3 {
+  font-size: 18px;
+  color: var(--cc-text);
+}
+
+.import-dropzone p {
+  font-size: 14px;
+  color: var(--cc-text-light);
+}
+
+.import-btn {
+  margin-top: 8px;
+  cursor: pointer;
+}
+
+.import-warning {
+  margin-top: 16px;
+  padding: 10px 16px;
+  background: rgba(192, 57, 43, 0.08);
+  border: 1px solid rgba(192, 57, 43, 0.2);
+  border-radius: var(--cc-radius-sm);
+  color: var(--cc-red);
+  font-size: 13px;
+}
+
+/* Workspace */
+.compositor-workspace {
+  display: flex;
+  flex-direction: column;
+}
+
+.compositor-canvas-area {
+  position: relative;
+  background: #0d1f15;
+  cursor: crosshair;
+}
+
+.compositor-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Tracer points */
+.tracer-point {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.tracer-point::before {
+  content: '';
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid white;
+  box-shadow: 0 0 8px rgba(0,0,0,0.4);
+}
+
+.tracer-impact::before {
+  background: rgba(200, 169, 110, 0.8);
+}
+
+.tracer-landing::before {
+  background: rgba(74, 153, 102, 0.8);
+}
+
+.tracer-point-label {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  font-weight: 600;
+  color: white;
+  text-shadow: 0 1px 4px rgba(0,0,0,0.6);
+  white-space: nowrap;
+}
+
+/* Play button */
+.compositor-play-btn {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 64px;
+  height: 64px;
+  background: rgba(255,255,255,0.15);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255,255,255,0.2);
+  border-radius: 50%;
+  color: white;
+  font-size: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.compositor-play-btn:hover {
+  background: rgba(255,255,255,0.25);
+}
+
+/* Controls */
+.compositor-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
+  border-top: 1px solid var(--cc-border);
+  background: var(--cc-surface-alt);
+}
+
+.controls-left,
+.controls-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.control-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--cc-text);
+  cursor: pointer;
+}
+
+.control-toggle input {
+  accent-color: var(--cc-green);
+}
+
+/* Tracer status */
+.compositor-tracer-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  font-size: 13px;
+  color: var(--cc-text-light);
+  border-top: 1px solid var(--cc-border);
+}
+
+.tracer-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cc-border);
+}
+
+.tracer-status-dot.partial {
+  background: var(--cc-accent);
+}
+
+.tracer-status-dot.complete {
+  background: var(--cc-green);
+}
+
+/* Export */
+.compositor-export {
+  padding: 20px;
+  border-top: 1px solid var(--cc-border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.export-btn {
+  width: 100%;
+  max-width: 320px;
+  justify-content: center;
+}
+
+.export-progress {
+  width: 100%;
+  max-width: 400px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.export-progress-bar {
+  width: 100%;
+  height: 8px;
+  background: var(--cc-border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.export-progress-fill {
+  height: 100%;
+  background: var(--cc-green);
+  border-radius: 4px;
+  transition: width 0.2s;
+}
+
+.export-progress-text {
+  font-size: 13px;
+  color: var(--cc-text-light);
+}
+
+.export-error {
+  padding: 10px 16px;
+  background: rgba(192, 57, 43, 0.08);
+  border: 1px solid rgba(192, 57, 43, 0.2);
+  border-radius: var(--cc-radius-sm);
+  color: var(--cc-red);
+  font-size: 13px;
+  width: 100%;
+  max-width: 400px;
+  text-align: center;
+}

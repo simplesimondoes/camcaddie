@@ -1,0 +1,337 @@
+import { useState } from 'react'
+import './LandingPage.css'
+
+export function LandingPage() {
+  const [email, setEmail] = useState('')
+  const [submitted, setSubmitted] = useState(false)
+
+  const handleWaitlist = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (email) setSubmitted(true)
+  }
+
+  return (
+    <div className="landing">
+      {/* ===== Hero ===== */}
+      <section className="hero section">
+        <div className="container hero-content">
+          <div className="hero-badge">From the makers of Chip Putt Putt</div>
+          <h1 className="hero-title">
+            Golf video,<br />made simple.
+          </h1>
+          <p className="hero-subtitle">
+            Turn raw golf footage into polished, broadcast-style content in minutes.
+            Scorecards, tracers, hole graphics — without the editing grind.
+          </p>
+          <div className="hero-actions">
+            <a href="#waitlist" className="btn btn-primary">Join the waitlist</a>
+            <a href="#how-it-works" className="btn btn-secondary">See how it works</a>
+          </div>
+          <div className="hero-visual">
+            <div className="hero-mockup">
+              <div className="mockup-video">
+                <div className="mockup-gradient" />
+                <div className="mockup-overlay-scorecard">
+                  <div className="mockup-sc-header">HOLE 7 &middot; PAR 4 &middot; 385 YDS</div>
+                  <div className="mockup-sc-row">
+                    <span>Simon</span><span className="mockup-sc-score">-2</span>
+                  </div>
+                  <div className="mockup-sc-row">
+                    <span>James</span><span className="mockup-sc-score">+1</span>
+                  </div>
+                </div>
+                <svg className="mockup-tracer" viewBox="0 0 600 300" preserveAspectRatio="none">
+                  <path
+                    d="M 80 260 Q 300 20 520 220"
+                    fill="none"
+                    stroke="rgba(255,255,255,0.9)"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    strokeDasharray="600"
+                    strokeDashoffset="600"
+                  >
+                    <animate
+                      attributeName="stroke-dashoffset"
+                      from="600"
+                      to="0"
+                      dur="1.5s"
+                      begin="0.5s"
+                      fill="freeze"
+                    />
+                  </path>
+                  <circle r="5" fill="white">
+                    <animateMotion
+                      path="M 80 260 Q 300 20 520 220"
+                      dur="1.5s"
+                      begin="0.5s"
+                      fill="freeze"
+                    />
+                  </circle>
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ===== Problem ===== */}
+      <section className="problem section">
+        <div className="container">
+          <div className="section-label">The problem</div>
+          <h2 className="section-title">Generic editors don't understand golf.</h2>
+          <p className="section-subtitle">
+            Every scorecard overlay, every hole info card, every player label — built from scratch,
+            every single video. A 15-minute round edit becomes a 4-hour grind in Premiere.
+          </p>
+        </div>
+      </section>
+
+      {/* ===== Value Proposition ===== */}
+      <section className="value section">
+        <div className="container">
+          <div className="section-label">The solution</div>
+          <h2 className="section-title">The only video tool that speaks golf.</h2>
+          <p className="section-subtitle">
+            Set up your round once. Cam Caddie gives you broadcast-quality overlays, tracers, and
+            scorecards across every hole — without rebuilding anything.
+          </p>
+          <div className="value-grid">
+            <div className="value-card">
+              <div className="value-card-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" width="28" height="28">
+                  <rect x="2" y="3" width="20" height="14" rx="2" />
+                  <path d="m8 21 4-4 4 4" />
+                </svg>
+              </div>
+              <h3>Scorecard overlays</h3>
+              <p>Running scores that update per hole. Set them once, they follow your round automatically.</p>
+            </div>
+            <div className="value-card">
+              <div className="value-card-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" width="28" height="28">
+                  <circle cx="12" cy="12" r="10" />
+                  <path d="M12 6v6l4 2" />
+                </svg>
+              </div>
+              <h3>Hole info cards</h3>
+              <p>Hole number, par, yardage — auto-generated graphics that make every hole look produced.</p>
+            </div>
+            <div className="value-card">
+              <div className="value-card-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" width="28" height="28">
+                  <path d="M22 2 2 22" />
+                  <path d="M2 2c5.5 0 8 2.5 10 5s4.5 5 10 5" />
+                </svg>
+              </div>
+              <h3>Shot tracers</h3>
+              <p>Tap impact and landing. Get a smooth, broadcast-style tracer arc in seconds — no AI black box required.</p>
+            </div>
+            <div className="value-card">
+              <div className="value-card-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" width="28" height="28">
+                  <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z" />
+                  <circle cx="12" cy="13" r="3" />
+                </svg>
+              </div>
+              <h3>Creator-ready export</h3>
+              <p>Export straight to YouTube or vertical for Reels. No extra encoding step, no separate tools.</p>
+            </div>
+            <div className="value-card">
+              <div className="value-card-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" width="28" height="28">
+                  <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2" />
+                  <path d="M18 14h-8" /><path d="M15 18h-5" /><path d="M10 6h8v4h-8V6Z" />
+                </svg>
+              </div>
+              <h3>Broadcast templates</h3>
+              <p>Pick a visual style and every overlay matches. Your weekend fourball looks like it had a production crew.</p>
+            </div>
+            <div className="value-card">
+              <div className="value-card-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" width="28" height="28">
+                  <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
+                </svg>
+              </div>
+              <h3>Minutes, not hours</h3>
+              <p>A hole-by-hole workflow designed for golf. No timeline, no complexity. Just fast, polished output.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ===== How It Works ===== */}
+      <section className="how section" id="how-it-works">
+        <div className="container">
+          <div className="section-label">How it works</div>
+          <h2 className="section-title">Four steps. Finished video.</h2>
+          <div className="how-steps">
+            <div className="how-step">
+              <div className="how-step-number">1</div>
+              <h3>Set up your round</h3>
+              <p>Enter the course, players, and format. Cam Caddie builds the structure for you.</p>
+            </div>
+            <div className="how-step">
+              <div className="how-step-number">2</div>
+              <h3>Import your clips</h3>
+              <p>Drop clips into each hole. Trim to the good stuff. The app organises by hole, not by timeline.</p>
+            </div>
+            <div className="how-step">
+              <div className="how-step-number">3</div>
+              <h3>Add overlays &amp; tracers</h3>
+              <p>Scorecards, hole cards, player names, and shot tracers — all template-matched, all one-tap.</p>
+            </div>
+            <div className="how-step">
+              <div className="how-step-number">4</div>
+              <h3>Export &amp; publish</h3>
+              <p>Export a polished video ready for YouTube, Reels, or Shorts. Done.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ===== Who It's For ===== */}
+      <section className="audience section">
+        <div className="container">
+          <div className="section-label">Who it's for</div>
+          <h2 className="section-title">Built for golf creators who edit their own footage.</h2>
+          <div className="audience-grid">
+            <div className="audience-card">
+              <h3>YouTube golf channels</h3>
+              <p>You film matchplay, course vlogs, and challenge videos. You want each one to look professional without spending all evening in Premiere.</p>
+            </div>
+            <div className="audience-card">
+              <h3>Social golf creators</h3>
+              <p>You post clips to Instagram, TikTok, and Shorts. You want quick edits with tracers and scorecards that look clean on mobile.</p>
+            </div>
+            <div className="audience-card">
+              <h3>Golf societies &amp; groups</h3>
+              <p>You film your monthly medal or annual trip. You want to share a polished recap without hiring an editor.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ===== Caddie Family ===== */}
+      <section className="family section">
+        <div className="container">
+          <div className="section-label">The Caddie family</div>
+          <h2 className="section-title">Part of the Chip Putt Putt ecosystem.</h2>
+          <p className="section-subtitle">
+            Cam Caddie joins a growing family of golf tools — each one built to help at a different moment in your round.
+          </p>
+          <div className="family-grid">
+            <div className="family-card">
+              <div className="family-card-badge">During the round</div>
+              <h3>Rules Caddie</h3>
+              <p>Know the rules. Play with confidence.</p>
+            </div>
+            <div className="family-card">
+              <div className="family-card-badge">During the round</div>
+              <h3>Caddie Live</h3>
+              <p>Score, track, and compete in real-time.</p>
+            </div>
+            <div className="family-card family-card-highlight">
+              <div className="family-card-badge">After the round</div>
+              <h3>Cam Caddie</h3>
+              <p>Turn the round into content worth sharing.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ===== Waitlist ===== */}
+      <section className="waitlist section" id="waitlist">
+        <div className="container">
+          <div className="waitlist-card">
+            <div className="section-label">Early access</div>
+            <h2 className="section-title">Get early access to Cam Caddie.</h2>
+            <p className="section-subtitle">
+              We're building something new. Join the waitlist and be the first to try it.
+            </p>
+            {submitted ? (
+              <div className="waitlist-success">
+                <span>&#10003;</span> You're on the list. We'll be in touch.
+              </div>
+            ) : (
+              <form className="waitlist-form" onSubmit={handleWaitlist}>
+                <input
+                  type="email"
+                  placeholder="your@email.com"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  required
+                  className="waitlist-input"
+                />
+                <button type="submit" className="btn btn-primary">Join waitlist</button>
+              </form>
+            )}
+            <p className="waitlist-note">No spam. Just early access updates.</p>
+          </div>
+        </div>
+      </section>
+
+      {/* ===== FAQ ===== */}
+      <section className="faq section">
+        <div className="container">
+          <div className="section-label">FAQ</div>
+          <h2 className="section-title">Questions &amp; answers</h2>
+          <div className="faq-list">
+            <div className="faq-item">
+              <h3>Is this a full video editor?</h3>
+              <p>No. Cam Caddie is purpose-built for golf content. It handles overlays, tracers, and golf-specific workflows — not general-purpose timeline editing. Think of it as the golf layer on top of your footage.</p>
+            </div>
+            <div className="faq-item">
+              <h3>Does the shot tracer work automatically?</h3>
+              <p>The first version uses a semi-automatic approach: you tap the ball at impact and at landing, and Cam Caddie draws a smooth, broadcast-style arc. It's fast, reliable, and looks great. Full automatic tracking is on the roadmap.</p>
+            </div>
+            <div className="faq-item">
+              <h3>What devices will it support?</h3>
+              <p>We're starting with iOS (iPhone and iPad). Most golf creators shoot and want to edit on Apple devices. Other platforms will follow.</p>
+            </div>
+            <div className="faq-item">
+              <h3>Does it need internet to work?</h3>
+              <p>All video processing happens on your device. No cloud uploads, no waiting, no per-export costs. Your footage stays on your phone.</p>
+            </div>
+            <div className="faq-item">
+              <h3>How is this different from existing shot tracer apps?</h3>
+              <p>Tracer apps do one thing — draw a line on a ball. Cam Caddie is a complete golf content workflow: round setup, hole-by-hole editing, scorecards, overlays, templates, and export. The tracer is one feature, not the whole product.</p>
+            </div>
+            <div className="faq-item">
+              <h3>What's the relationship to Chip Putt Putt?</h3>
+              <p>Cam Caddie is part of the Chip Putt Putt family of golf products, alongside Rules Caddie and Caddie Live. Same brand, same team, same commitment to making golf tools that are actually useful.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ===== Footer ===== */}
+      <footer className="footer">
+        <div className="container footer-inner">
+          <div className="footer-brand">
+            <div className="nav-logo">
+              <span className="nav-logo-icon">C</span>
+              <span className="nav-logo-text">Cam Caddie</span>
+            </div>
+            <p className="footer-tagline">Golf video, made simple.</p>
+          </div>
+          <div className="footer-links">
+            <div className="footer-col">
+              <h4>Product</h4>
+              <a href="#how-it-works">How it works</a>
+              <a href="#waitlist">Join waitlist</a>
+            </div>
+            <div className="footer-col">
+              <h4>Caddie family</h4>
+              <span>Rules Caddie</span>
+              <span>Caddie Live</span>
+              <span>Cam Caddie</span>
+            </div>
+          </div>
+          <div className="footer-bottom">
+            <p>&copy; {new Date().getFullYear()} Chip Putt Putt. All rights reserved.</p>
+          </div>
+        </div>
+      </footer>
+    </div>
+  )
+}
