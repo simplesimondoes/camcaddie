@@ -226,7 +226,7 @@ export function LandingPage() {
           <div className="section-label">Broadcast graphics</div>
           <h2 className="section-title">Your footage. Our overlays.</h2>
           <p className="section-subtitle">
-            Every graphic is designed to feel like a real broadcast — inspired by The Open and LIV, built for creators.
+            Every graphic is designed to feel like a real broadcast — polished, professional, and built for creators.
           </p>
 
           {/* Full-frame demo */}

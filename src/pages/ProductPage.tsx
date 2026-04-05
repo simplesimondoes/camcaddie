@@ -4,7 +4,7 @@ import './ProductPage.css'
 type Screen = 'projects' | 'setup' | 'template' | 'editor' | 'clip' | 'export'
 
 const TEMPLATES = [
-  { id: 'classic', name: 'The Open', desc: 'Dark & premium', colors: ['#0f1923', '#c8ff00', '#ffffff'] },
+  { id: 'classic', name: 'Championship', desc: 'Dark & premium', colors: ['#0f1923', '#c8ff00', '#ffffff'] },
   { id: 'modern', name: 'Tour', desc: 'Bold & clean', colors: ['#0f1923', '#3b82f6', '#f8fafc'] },
   { id: 'broadcast', name: 'Augusta', desc: 'Classic green', colors: ['#1a3a2a', '#ffd700', '#ffffff'] },
   { id: 'links', name: 'Links', desc: 'Coastal & fresh', colors: ['#1e293b', '#00d26a', '#f0fdf4'] },

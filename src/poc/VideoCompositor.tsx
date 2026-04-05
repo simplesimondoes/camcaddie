@@ -346,8 +346,8 @@ export function VideoCompositor() {
 /**
  * Draw broadcast-style golf overlay graphics.
  *
- * Design direction: a blend of The Open Championship's dark/premium feel
- * with LIV Golf's bold modern energy. Dark charcoal backgrounds, vibrant
+ * Design direction: broadcast-quality golf graphics with a premium,
+ * modern feel. Dark charcoal backgrounds, vibrant
  * accent colours, score colour-coding (red over par, green under par),
  * bold typography.
  *
@@ -363,12 +363,12 @@ export function drawGolfOverlay(
 ) {
   const s = width / 1920 // Scale relative to 1080p
 
-  // Palette — The Open dark + LIV accent energy
+  // Palette — dark broadcast + bold accent
   const COL = {
     bgDark: '#0f1923',       // Deep navy/charcoal
     bgMid: '#1a2633',        // Slightly lighter panel
-    accent: '#c8ff00',       // LIV-inspired chartreuse
-    accentGold: '#d4a843',   // Open-inspired gold
+    accent: '#c8ff00',       // Chartreuse accent
+    accentGold: '#d4a843',   // Gold accent
     white: '#ffffff',
     whiteDim: 'rgba(255,255,255,0.6)',
     red: '#ff4d4d',          // Over par
@@ -527,7 +527,7 @@ export function drawGolfOverlay(
     ctx.textBaseline = 'middle'
     ctx.fillText('SIMON', bx + badgeW + 14 * s, by + barH / 2)
 
-    // Round indicators (like LIV's 1 2 3 4 dots)
+    // Round indicators (1 2 3 4 dots)
     const dotStartX = bx + badgeW + 110 * s
     for (let r = 1; r <= 4; r++) {
       const dx = dotStartX + (r - 1) * 22 * s
