@@ -31,41 +31,102 @@ export function LandingPage() {
             <div className="hero-mockup">
               <div className="mockup-video">
                 <div className="mockup-gradient" />
-                <div className="mockup-overlay-scorecard">
-                  <div className="mockup-sc-header">HOLE 7 &middot; PAR 4 &middot; 385 YDS</div>
-                  <div className="mockup-sc-row">
-                    <span>Simon</span><span className="mockup-sc-score">-2</span>
-                  </div>
-                  <div className="mockup-sc-row">
-                    <span>James</span><span className="mockup-sc-score">+1</span>
+
+                {/* Hole info badge — top left */}
+                <div className="mockup-hole-badge">
+                  <span className="mockup-hole-num">7</span>
+                  <div className="mockup-hole-info">
+                    <span className="mockup-hole-par">PAR 4</span>
+                    <span className="mockup-hole-yds">385 YDS</span>
                   </div>
                 </div>
+
+                {/* Mini leaderboard — top right */}
+                <div className="mockup-leaderboard">
+                  <div className="mockup-lb-header">LEADERBOARD</div>
+                  <div className="mockup-lb-row">
+                    <span className="mockup-lb-pos">1</span>
+                    <span className="mockup-lb-name">SIMON</span>
+                    <span className="mockup-lb-arrow up">&#9650;</span>
+                    <span className="mockup-lb-score under">-2</span>
+                  </div>
+                  <div className="mockup-lb-row">
+                    <span className="mockup-lb-pos">2</span>
+                    <span className="mockup-lb-name">JAMES</span>
+                    <span className="mockup-lb-arrow" />
+                    <span className="mockup-lb-score even">E</span>
+                  </div>
+                  <div className="mockup-lb-row">
+                    <span className="mockup-lb-pos">3</span>
+                    <span className="mockup-lb-name">DAVE</span>
+                    <span className="mockup-lb-arrow down">&#9660;</span>
+                    <span className="mockup-lb-score over">+3</span>
+                  </div>
+                </div>
+
+                {/* Lower third player bar */}
+                <div className="mockup-player-bar">
+                  <span className="mockup-pb-pos">1</span>
+                  <span className="mockup-pb-name">SIMON</span>
+                  <div className="mockup-pb-rounds">
+                    <span className="mockup-pb-round active">1</span>
+                    <span className="mockup-pb-round active">2</span>
+                    <span className="mockup-pb-round">3</span>
+                    <span className="mockup-pb-round">4</span>
+                  </div>
+                  <span className="mockup-pb-score">-2</span>
+                </div>
+
+                {/* Animated tracer */}
                 <svg className="mockup-tracer" viewBox="0 0 600 300" preserveAspectRatio="none">
+                  {/* Outer glow */}
                   <path
                     d="M 80 260 Q 300 20 520 220"
                     fill="none"
-                    stroke="rgba(255,255,255,0.9)"
-                    strokeWidth="3"
+                    stroke="rgba(200,255,0,0.12)"
+                    strokeWidth="12"
                     strokeLinecap="round"
                     strokeDasharray="600"
                     strokeDashoffset="600"
                   >
-                    <animate
-                      attributeName="stroke-dashoffset"
-                      from="600"
-                      to="0"
-                      dur="1.5s"
-                      begin="0.5s"
-                      fill="freeze"
-                    />
+                    <animate attributeName="stroke-dashoffset" from="600" to="0" dur="1.5s" begin="0.5s" fill="freeze" />
                   </path>
-                  <circle r="5" fill="white">
-                    <animateMotion
-                      path="M 80 260 Q 300 20 520 220"
-                      dur="1.5s"
-                      begin="0.5s"
-                      fill="freeze"
-                    />
+                  {/* Mid glow */}
+                  <path
+                    d="M 80 260 Q 300 20 520 220"
+                    fill="none"
+                    stroke="rgba(200,255,0,0.3)"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                    strokeDasharray="600"
+                    strokeDashoffset="600"
+                  >
+                    <animate attributeName="stroke-dashoffset" from="600" to="0" dur="1.5s" begin="0.5s" fill="freeze" />
+                  </path>
+                  {/* Core line */}
+                  <path
+                    d="M 80 260 Q 300 20 520 220"
+                    fill="none"
+                    stroke="rgba(255,255,255,0.95)"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeDasharray="600"
+                    strokeDashoffset="600"
+                  >
+                    <animate attributeName="stroke-dashoffset" from="600" to="0" dur="1.5s" begin="0.5s" fill="freeze" />
+                  </path>
+                  {/* Ball */}
+                  <circle r="5" fill="white" opacity="0">
+                    <animateMotion path="M 80 260 Q 300 20 520 220" dur="1.5s" begin="0.5s" fill="freeze" />
+                    <animate attributeName="opacity" from="0" to="1" dur="0.1s" begin="0.5s" fill="freeze" />
+                  </circle>
+                  {/* Impact dot */}
+                  <circle cx="80" cy="260" r="5" fill="#c8ff00" opacity="0">
+                    <animate attributeName="opacity" from="0" to="1" dur="0.1s" begin="0.5s" fill="freeze" />
+                  </circle>
+                  {/* Landing dot */}
+                  <circle cx="520" cy="220" r="5" fill="#c8ff00" opacity="0">
+                    <animate attributeName="opacity" from="0" to="1" dur="0.1s" begin="2s" fill="freeze" />
                   </circle>
                 </svg>
               </div>

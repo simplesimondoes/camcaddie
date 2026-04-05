@@ -4,10 +4,10 @@ import './ProductPage.css'
 type Screen = 'projects' | 'setup' | 'template' | 'editor' | 'clip' | 'export'
 
 const TEMPLATES = [
-  { id: 'classic', name: 'Classic', colors: ['#1a3a2a', '#c8a96e', '#f5f0e8'] },
-  { id: 'modern', name: 'Modern', colors: ['#1e293b', '#3b82f6', '#f8fafc'] },
-  { id: 'broadcast', name: 'Broadcast', colors: ['#111827', '#ef4444', '#ffffff'] },
-  { id: 'links', name: 'Links', colors: ['#2d5a3f', '#a3e635', '#f0fdf4'] },
+  { id: 'classic', name: 'The Open', desc: 'Dark & premium', colors: ['#0f1923', '#c8ff00', '#ffffff'] },
+  { id: 'modern', name: 'Tour', desc: 'Bold & clean', colors: ['#0f1923', '#3b82f6', '#f8fafc'] },
+  { id: 'broadcast', name: 'Augusta', desc: 'Classic green', colors: ['#1a3a2a', '#ffd700', '#ffffff'] },
+  { id: 'links', name: 'Links', desc: 'Coastal & fresh', colors: ['#1e293b', '#00d26a', '#f0fdf4'] },
 ]
 
 const HOLES = Array.from({ length: 18 }, (_, i) => ({
@@ -169,16 +169,20 @@ export function ProductPage() {
                         <div className="mock-template-swatch" style={{ background: t.colors[0] }}>
                           <div className="mock-template-accent" style={{ background: t.colors[1] }} />
                         </div>
-                        <div className="mock-template-overlay" style={{
-                          background: t.colors[0],
-                          color: t.colors[2],
-                          borderLeft: `3px solid ${t.colors[1]}`
-                        }}>
-                          <div style={{ fontSize: 9, letterSpacing: 1, color: t.colors[1] }}>HOLE 1 &middot; PAR 4</div>
-                          <div style={{ fontSize: 12, marginTop: 4 }}>Simon <span style={{ color: t.colors[1] }}>-2</span></div>
+                        <div className="mock-template-overlay" style={{ background: t.colors[0] }}>
+                          <div style={{ display: 'flex', gap: 1, marginBottom: 4 }}>
+                            <span style={{ background: t.colors[1], color: t.colors[0], fontSize: 10, fontWeight: 800, padding: '1px 5px', borderRadius: '2px 0 0 2px' }}>7</span>
+                            <span style={{ background: t.colors[0], color: t.colors[2], fontSize: 7, fontWeight: 700, padding: '1px 5px', border: `1px solid rgba(255,255,255,0.1)`, borderRadius: '0 2px 2px 0' }}>PAR 4</span>
+                          </div>
+                          <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                            <span style={{ color: t.colors[1], fontSize: 10, fontWeight: 800 }}>1</span>
+                            <span style={{ color: t.colors[2], fontSize: 10, fontWeight: 600 }}>SIMON</span>
+                            <span style={{ color: '#00d26a', fontSize: 9, fontWeight: 700, marginLeft: 'auto' }}>-2</span>
+                          </div>
                         </div>
                       </div>
                       <h3>{t.name}</h3>
+                      <p className="mock-template-desc">{t.desc}</p>
                     </div>
                   ))}
                 </div>
@@ -261,15 +265,18 @@ export function ProductPage() {
                       <div className="mock-preview-gradient" />
                       {HOLES[activeHole].hasClip && (
                         <>
-                          <div className="mock-preview-overlay">
-                            <div style={{ fontSize: 10, letterSpacing: 1, color: '#c8a96e' }}>
-                              HOLE {HOLES[activeHole].number} &middot; PAR {HOLES[activeHole].par} &middot; {HOLES[activeHole].yards} YDS
+                          <div className="mock-bcast-overlays">
+                            <div className="mock-bcast-hole">
+                              <span className="mock-bcast-hole-num">{HOLES[activeHole].number}</span>
+                              <div className="mock-bcast-hole-info">
+                                <span className="mock-bcast-par">PAR {HOLES[activeHole].par}</span>
+                                <span className="mock-bcast-yds">{HOLES[activeHole].yards} YDS</span>
+                              </div>
                             </div>
-                            <div style={{ fontSize: 13, marginTop: 6 }}>
-                              Simon <span style={{ color: '#c8a96e' }}>-2</span>
-                            </div>
-                            <div style={{ fontSize: 13, marginTop: 2 }}>
-                              James <span style={{ color: '#c8a96e' }}>+1</span>
+                            <div className="mock-bcast-lb">
+                              <div className="mock-bcast-lb-head">LEADERBOARD</div>
+                              <div className="mock-bcast-lb-row"><span className="bcast-pos">1</span><span>SIMON</span><span className="bcast-sc under">-2</span></div>
+                              <div className="mock-bcast-lb-row"><span className="bcast-pos">2</span><span>JAMES</span><span className="bcast-sc">E</span></div>
                             </div>
                           </div>
                           <div className="mock-preview-play">&#9654;</div>
@@ -303,16 +310,28 @@ export function ProductPage() {
                 <div className="mock-clip-editor">
                   <div className="mock-clip-video">
                     <div className="mock-preview-gradient" />
-                    <div className="mock-preview-overlay">
-                      <div style={{ fontSize: 10, letterSpacing: 1, color: '#c8a96e' }}>HOLE 1 &middot; PAR 4 &middot; 385 YDS</div>
-                      <div style={{ fontSize: 13, marginTop: 6 }}>Simon <span style={{ color: '#c8a96e' }}>-2</span></div>
+                    <div className="mock-bcast-overlays">
+                      <div className="mock-bcast-hole">
+                        <span className="mock-bcast-hole-num">1</span>
+                        <div className="mock-bcast-hole-info">
+                          <span className="mock-bcast-par">PAR 4</span>
+                          <span className="mock-bcast-yds">385 YDS</span>
+                        </div>
+                      </div>
+                      <div className="mock-bcast-playerbar">
+                        <span className="bcast-pos">1</span>
+                        <span className="mock-bcast-pname">SIMON</span>
+                        <span className="bcast-sc under">-2</span>
+                      </div>
                     </div>
                     <div className="mock-preview-play">&#9654;</div>
                     {/* Tracer */}
                     <svg className="mock-clip-tracer" viewBox="0 0 600 300">
-                      <path d="M 100 250 Q 300 30 500 200" fill="none" stroke="rgba(255,255,255,0.8)" strokeWidth="2.5" strokeDasharray="5 3" />
-                      <circle cx="100" cy="250" r="6" fill="white" stroke="rgba(200,169,110,0.8)" strokeWidth="2" />
-                      <circle cx="500" cy="200" r="6" fill="white" stroke="rgba(200,169,110,0.8)" strokeWidth="2" />
+                      <path d="M 100 250 Q 300 30 500 200" fill="none" stroke="rgba(200,255,0,0.15)" strokeWidth="12" strokeLinecap="round" />
+                      <path d="M 100 250 Q 300 30 500 200" fill="none" stroke="rgba(200,255,0,0.35)" strokeWidth="4" strokeLinecap="round" />
+                      <path d="M 100 250 Q 300 30 500 200" fill="none" stroke="rgba(255,255,255,0.9)" strokeWidth="2" strokeLinecap="round" />
+                      <circle cx="100" cy="250" r="5" fill="#c8ff00" />
+                      <circle cx="500" cy="200" r="5" fill="#c8ff00" />
                     </svg>
                   </div>
                   <div className="mock-clip-timeline">
@@ -379,10 +398,19 @@ export function ProductPage() {
                   <div className="mock-export-preview">
                     <div className="mock-preview-video" style={{ aspectRatio: '16/9' }}>
                       <div className="mock-preview-gradient" />
-                      <div className="mock-preview-overlay">
-                        <div style={{ fontSize: 10, letterSpacing: 1, color: '#c8a96e' }}>HOLE 1 &middot; PAR 4 &middot; 385 YDS</div>
-                        <div style={{ fontSize: 13, marginTop: 6 }}>Simon <span style={{ color: '#c8a96e' }}>-2</span></div>
-                        <div style={{ fontSize: 13, marginTop: 2 }}>James <span style={{ color: '#c8a96e' }}>+1</span></div>
+                      <div className="mock-bcast-overlays">
+                        <div className="mock-bcast-hole">
+                          <span className="mock-bcast-hole-num">1</span>
+                          <div className="mock-bcast-hole-info">
+                            <span className="mock-bcast-par">PAR 4</span>
+                            <span className="mock-bcast-yds">385 YDS</span>
+                          </div>
+                        </div>
+                        <div className="mock-bcast-lb">
+                          <div className="mock-bcast-lb-head">LEADERBOARD</div>
+                          <div className="mock-bcast-lb-row"><span className="bcast-pos">1</span><span>SIMON</span><span className="bcast-sc under">-2</span></div>
+                          <div className="mock-bcast-lb-row"><span className="bcast-pos">2</span><span>JAMES</span><span className="bcast-sc over">+1</span></div>
+                        </div>
                       </div>
                     </div>
                   </div>

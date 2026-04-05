@@ -75,49 +75,210 @@
     radial-gradient(ellipse at 70% 40%, rgba(200, 169, 110, 0.15) 0%, transparent 50%);
 }
 
-.mockup-overlay-scorecard {
+/* Broadcast overlay palette */
+.mockup-video {
+  --bcast-bg: rgba(15, 25, 35, 0.92);
+  --bcast-accent: #c8ff00;
+  --bcast-green: #00d26a;
+  --bcast-red: #ff4d4d;
+  --bcast-white: #ffffff;
+  --bcast-dim: rgba(255,255,255,0.5);
+}
+
+/* ---- Hole info badge (top-left) ---- */
+.mockup-hole-badge {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  gap: 2px;
+  z-index: 2;
+}
+
+.mockup-hole-num {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 32px;
+  background: var(--bcast-accent);
+  border-radius: 4px 0 0 4px;
+  color: #0f1923;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.mockup-hole-info {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 2px 10px;
+  background: var(--bcast-bg);
+  border-radius: 0 4px 4px 0;
+  backdrop-filter: blur(8px);
+  gap: 1px;
+}
+
+.mockup-hole-par {
+  color: var(--bcast-white);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.mockup-hole-yds {
+  color: var(--bcast-dim);
+  font-size: 9px;
+  font-weight: 500;
+}
+
+/* ---- Mini leaderboard (top-right) ---- */
+.mockup-leaderboard {
   position: absolute;
   top: 16px;
   right: 16px;
-  background: rgba(26, 58, 42, 0.85);
-  backdrop-filter: blur(8px);
-  border-radius: var(--cc-radius-sm);
-  padding: 12px 16px;
-  color: white;
-  font-size: 13px;
-  min-width: 160px;
+  min-width: 150px;
+  border-radius: 4px;
+  overflow: hidden;
+  z-index: 2;
 }
 
-.mockup-sc-header {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 1.5px;
-  color: var(--cc-accent-light);
-  margin-bottom: 8px;
-  text-transform: uppercase;
+.mockup-lb-header {
+  background: var(--bcast-accent);
+  color: #0f1923;
+  font-size: 9px;
+  font-weight: 800;
+  text-align: center;
+  padding: 5px 12px;
+  letter-spacing: 1px;
 }
 
-.mockup-sc-row {
+.mockup-lb-row {
   display: flex;
-  justify-content: space-between;
-  padding: 4px 0;
-  font-size: 14px;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  background: var(--bcast-bg);
+  backdrop-filter: blur(8px);
+  border-top: 1px solid rgba(255,255,255,0.06);
+  font-size: 11px;
 }
 
-.mockup-sc-row + .mockup-sc-row {
-  border-top: 1px solid rgba(255,255,255,0.1);
+.mockup-lb-pos {
+  color: var(--bcast-accent);
+  font-weight: 800;
+  font-size: 12px;
+  min-width: 14px;
 }
 
-.mockup-sc-score {
+.mockup-lb-name {
+  color: var(--bcast-white);
   font-weight: 600;
-  color: var(--cc-accent-light);
+  flex: 1;
+  font-size: 11px;
 }
 
+.mockup-lb-arrow {
+  font-size: 7px;
+  min-width: 10px;
+}
+
+.mockup-lb-arrow.up { color: var(--bcast-green); }
+.mockup-lb-arrow.down { color: var(--bcast-red); }
+
+.mockup-lb-score {
+  font-weight: 700;
+  font-size: 11px;
+  min-width: 20px;
+  text-align: right;
+}
+
+.mockup-lb-score.under { color: var(--bcast-green); }
+.mockup-lb-score.over { color: var(--bcast-red); }
+.mockup-lb-score.even { color: var(--bcast-white); }
+
+/* ---- Lower third player bar ---- */
+.mockup-player-bar {
+  position: absolute;
+  bottom: 20px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  border-radius: 4px;
+  overflow: hidden;
+  z-index: 2;
+}
+
+.mockup-pb-pos {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 32px;
+  background: var(--bcast-accent);
+  color: #0f1923;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.mockup-pb-name {
+  padding: 0 10px;
+  background: var(--bcast-bg);
+  backdrop-filter: blur(8px);
+  color: var(--bcast-white);
+  font-size: 13px;
+  font-weight: 700;
+  height: 32px;
+  display: flex;
+  align-items: center;
+}
+
+.mockup-pb-rounds {
+  display: flex;
+  gap: 4px;
+  padding: 0 8px;
+  background: var(--bcast-bg);
+  backdrop-filter: blur(8px);
+  height: 32px;
+  align-items: center;
+}
+
+.mockup-pb-round {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8px;
+  font-weight: 700;
+  background: rgba(255,255,255,0.1);
+  color: var(--bcast-dim);
+}
+
+.mockup-pb-round.active {
+  background: var(--bcast-accent);
+  color: #0f1923;
+}
+
+.mockup-pb-score {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 32px;
+  background: var(--bcast-green);
+  color: #0f1923;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+/* ---- Tracer ---- */
 .mockup-tracer {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  z-index: 1;
 }
 
 /* ===== Problem ===== */

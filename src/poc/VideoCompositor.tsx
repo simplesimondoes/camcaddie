@@ -344,73 +344,237 @@ export function VideoCompositor() {
 }
 
 /**
- * Draw the hardcoded golf scorecard overlay.
- * This is a simplified version — in the real product, this would be data-driven
- * and template-styled.
+ * Draw broadcast-style golf overlay graphics.
+ *
+ * Design direction: a blend of The Open Championship's dark/premium feel
+ * with LIV Golf's bold modern energy. Dark charcoal backgrounds, vibrant
+ * accent colours, score colour-coding (red over par, green under par),
+ * bold typography.
+ *
+ * Three overlay elements:
+ * 1. Lower-third player bar (bottom-left) — player name, position, score
+ * 2. Leaderboard (top-right) — compact 3-player mini leaderboard
+ * 3. Hole info badge (top-left) — hole number, par, yardage
  */
 export function drawGolfOverlay(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
 ) {
-  const scale = width / 1920 // Scale relative to 1080p
-  const padding = 20 * scale
-  const boxW = 200 * scale
-  const boxH = 120 * scale
-  const x = width - boxW - padding
-  const y = padding
+  const s = width / 1920 // Scale relative to 1080p
 
-  // Background
+  // Palette — The Open dark + LIV accent energy
+  const COL = {
+    bgDark: '#0f1923',       // Deep navy/charcoal
+    bgMid: '#1a2633',        // Slightly lighter panel
+    accent: '#c8ff00',       // LIV-inspired chartreuse
+    accentGold: '#d4a843',   // Open-inspired gold
+    white: '#ffffff',
+    whiteDim: 'rgba(255,255,255,0.6)',
+    red: '#ff4d4d',          // Over par
+    green: '#00d26a',        // Under par
+    divider: 'rgba(255,255,255,0.08)',
+  }
+
   ctx.save()
-  ctx.globalAlpha = 0.85
-  ctx.fillStyle = '#1a3a2a'
-  roundRect(ctx, x, y, boxW, boxH, 8 * scale)
-  ctx.fill()
-  ctx.globalAlpha = 1
 
-  // Left accent bar
-  ctx.fillStyle = '#c8a96e'
-  ctx.fillRect(x, y, 3 * scale, boxH)
+  // ──────────────────────────────────────
+  // 1. HOLE INFO BADGE (top-left)
+  // ──────────────────────────────────────
+  {
+    const hx = 24 * s
+    const hy = 24 * s
+    const holeNumW = 64 * s
+    const infoW = 140 * s
+    const hH = 48 * s
 
-  // Hole info
-  ctx.fillStyle = '#c8a96e'
-  ctx.font = `${10 * scale}px 'DM Sans', sans-serif`
-  // letterSpacing on canvas has limited browser support, so we just use fillText
-  ctx.fillText('HOLE 1 · PAR 4 · 380 YDS', x + 14 * scale, y + 22 * scale)
+    // Hole number block (accent background)
+    ctx.fillStyle = COL.accent
+    roundRect(ctx, hx, hy, holeNumW, hH, 6 * s)
+    ctx.fill()
 
-  // Divider
-  ctx.fillStyle = 'rgba(255,255,255,0.1)'
-  ctx.fillRect(x + 14 * scale, y + 34 * scale, boxW - 28 * scale, 1)
+    // Hole number text
+    ctx.fillStyle = COL.bgDark
+    ctx.font = `800 ${26 * s}px 'DM Sans', sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('7', hx + holeNumW / 2, hy + hH / 2 + 1 * s)
 
-  // Player 1
-  ctx.fillStyle = '#ffffff'
-  ctx.font = `${14 * scale}px 'DM Sans', sans-serif`
-  ctx.fillText('Simon', x + 14 * scale, y + 58 * scale)
-  ctx.fillStyle = '#c8a96e'
-  ctx.font = `600 ${14 * scale}px 'DM Sans', sans-serif`
+    // Info panel (dark background)
+    ctx.globalAlpha = 0.9
+    ctx.fillStyle = COL.bgDark
+    roundRect(ctx, hx + holeNumW + 3 * s, hy, infoW, hH, 6 * s)
+    ctx.fill()
+    ctx.globalAlpha = 1
+
+    // Par and yardage
+    ctx.fillStyle = COL.white
+    ctx.font = `700 ${14 * s}px 'DM Sans', sans-serif`
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('PAR 4', hx + holeNumW + 14 * s, hy + hH / 2 - 8 * s)
+
+    ctx.fillStyle = COL.whiteDim
+    ctx.font = `500 ${12 * s}px 'DM Sans', sans-serif`
+    ctx.fillText('385 YDS', hx + holeNumW + 14 * s, hy + hH / 2 + 10 * s)
+  }
+
+  // ──────────────────────────────────────
+  // 2. MINI LEADERBOARD (top-right)
+  // ──────────────────────────────────────
+  {
+    const lbW = 220 * s
+    const rowH = 34 * s
+    const headerH = 28 * s
+    const rows = [
+      { pos: 1, name: 'SIMON', score: '-2', scoreCol: COL.green, movement: '▲' },
+      { pos: 2, name: 'JAMES', score: 'E', scoreCol: COL.white, movement: '' },
+      { pos: 3, name: 'DAVE', score: '+3', scoreCol: COL.red, movement: '▼' },
+    ]
+    const lbH = headerH + rows.length * rowH
+    const lbX = width - lbW - 24 * s
+    const lbY = 24 * s
+
+    // Background
+    ctx.globalAlpha = 0.92
+    ctx.fillStyle = COL.bgDark
+    roundRect(ctx, lbX, lbY, lbW, lbH, 6 * s)
+    ctx.fill()
+    ctx.globalAlpha = 1
+
+    // Header bar
+    ctx.fillStyle = COL.accent
+    roundRectTop(ctx, lbX, lbY, lbW, headerH, 6 * s)
+    ctx.fill()
+
+    ctx.fillStyle = COL.bgDark
+    ctx.font = `800 ${11 * s}px 'DM Sans', sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('LEADERBOARD', lbX + lbW / 2, lbY + headerH / 2 + 1 * s)
+
+    // Rows
+    rows.forEach((row, i) => {
+      const ry = lbY + headerH + i * rowH
+
+      // Row divider
+      if (i > 0) {
+        ctx.fillStyle = COL.divider
+        ctx.fillRect(lbX + 8 * s, ry, lbW - 16 * s, 1)
+      }
+
+      // Position number
+      ctx.fillStyle = COL.accent
+      ctx.font = `800 ${16 * s}px 'DM Sans', sans-serif`
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(String(row.pos), lbX + 12 * s, ry + rowH / 2)
+
+      // Player name
+      ctx.fillStyle = COL.white
+      ctx.font = `600 ${13 * s}px 'DM Sans', sans-serif`
+      ctx.fillText(row.name, lbX + 36 * s, ry + rowH / 2)
+
+      // Movement arrow
+      if (row.movement) {
+        ctx.fillStyle = row.movement === '▲' ? COL.green : COL.red
+        ctx.font = `${10 * s}px 'DM Sans', sans-serif`
+        ctx.textAlign = 'right'
+        ctx.fillText(row.movement, lbX + lbW - 44 * s, ry + rowH / 2)
+      }
+
+      // Score
+      ctx.fillStyle = row.scoreCol
+      ctx.font = `700 ${14 * s}px 'DM Sans', sans-serif`
+      ctx.textAlign = 'right'
+      ctx.fillText(row.score, lbX + lbW - 14 * s, ry + rowH / 2)
+    })
+  }
+
+  // ──────────────────────────────────────
+  // 3. LOWER THIRD — PLAYER BAR (bottom-left)
+  // ──────────────────────────────────────
+  {
+    const barH = 52 * s
+    const barW = 340 * s
+    const bx = 24 * s
+    const by = height - barH - 32 * s
+
+    // Dark background bar
+    ctx.globalAlpha = 0.92
+    ctx.fillStyle = COL.bgDark
+    roundRect(ctx, bx, by, barW, barH, 6 * s)
+    ctx.fill()
+    ctx.globalAlpha = 1
+
+    // Position badge (accent)
+    const badgeW = 44 * s
+    ctx.fillStyle = COL.accent
+    roundRectLeft(ctx, bx, by, badgeW, barH, 6 * s)
+    ctx.fill()
+
+    // Position number
+    ctx.fillStyle = COL.bgDark
+    ctx.font = `800 ${22 * s}px 'DM Sans', sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('1', bx + badgeW / 2, by + barH / 2 + 1 * s)
+
+    // Player name
+    ctx.fillStyle = COL.white
+    ctx.font = `700 ${18 * s}px 'DM Sans', sans-serif`
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('SIMON', bx + badgeW + 14 * s, by + barH / 2)
+
+    // Round indicators (like LIV's 1 2 3 4 dots)
+    const dotStartX = bx + badgeW + 110 * s
+    for (let r = 1; r <= 4; r++) {
+      const dx = dotStartX + (r - 1) * 22 * s
+      const dy = by + barH / 2
+      ctx.beginPath()
+      ctx.arc(dx, dy, 8 * s, 0, Math.PI * 2)
+      ctx.fillStyle = r <= 2 ? COL.accent : 'rgba(255,255,255,0.15)'
+      ctx.fill()
+      ctx.fillStyle = r <= 2 ? COL.bgDark : COL.whiteDim
+      ctx.font = `700 ${9 * s}px 'DM Sans', sans-serif`
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(String(r), dx, dy + 0.5 * s)
+    }
+
+    // Score badge (right side)
+    const scoreBadgeW = 56 * s
+    const scoreBadgeX = bx + barW - scoreBadgeW
+    ctx.fillStyle = COL.green
+    roundRectRight(ctx, scoreBadgeX, by, scoreBadgeW, barH, 6 * s)
+    ctx.fill()
+
+    ctx.fillStyle = COL.bgDark
+    ctx.font = `800 ${20 * s}px 'DM Sans', sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('-2', scoreBadgeX + scoreBadgeW / 2, by + barH / 2 + 1 * s)
+  }
+
+  // Cam Caddie watermark (bottom-right, subtle)
   ctx.textAlign = 'right'
-  ctx.fillText('+1', x + boxW - 14 * scale, y + 58 * scale)
-
-  // Player 2
-  ctx.textAlign = 'left'
+  ctx.textBaseline = 'bottom'
+  ctx.globalAlpha = 0.3
   ctx.fillStyle = '#ffffff'
-  ctx.font = `${14 * scale}px 'DM Sans', sans-serif`
-  ctx.fillText('James', x + 14 * scale, y + 82 * scale)
-  ctx.fillStyle = '#c8a96e'
-  ctx.font = `600 ${14 * scale}px 'DM Sans', sans-serif`
-  ctx.textAlign = 'right'
-  ctx.fillText('E', x + boxW - 14 * scale, y + 82 * scale)
-
-  // Cam Caddie watermark (bottom-left, subtle)
-  ctx.textAlign = 'left'
-  ctx.globalAlpha = 0.4
-  ctx.fillStyle = '#ffffff'
-  ctx.font = `${10 * scale}px 'DM Sans', sans-serif`
-  ctx.fillText('Cam Caddie', padding, height - padding)
+  ctx.font = `500 ${10 * s}px 'DM Sans', sans-serif`
+  ctx.fillText('CAM CADDIE', width - 24 * s, height - 12 * s)
   ctx.globalAlpha = 1
 
   ctx.restore()
 }
+
+/**
+ * Draw the animated tracer arc between impact and landing points.
+ *
+ * Updated to match the broadcast overlay style — uses the accent chartreuse
+ * colour for the tracer with a glowing trail effect.
+ */
 
 /**
  * Draw the animated tracer arc between impact and landing points.
@@ -457,21 +621,32 @@ export function drawTracerArc(
   // Approximate arc length
   const arcLen = approximateQuadLength(ix, iy, midX, cpY, lx, ly)
 
-  // Tracer trail (fading)
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)'
-  ctx.lineWidth = Math.max(2, width / 500)
+  const accentColor = '#c8ff00' // Chartreuse accent matching overlay style
+
+  // Outer glow trail
+  ctx.strokeStyle = 'rgba(200, 255, 0, 0.12)'
+  ctx.lineWidth = Math.max(10, width / 120)
   ctx.setLineDash([arcLen * tracerProgress, arcLen])
   ctx.beginPath()
   ctx.moveTo(ix, iy)
   ctx.quadraticCurveTo(midX, cpY, lx, ly)
   ctx.stroke()
 
-  // Tracer main line (bright)
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)'
-  ctx.lineWidth = Math.max(3, width / 400)
+  // Mid trail
+  ctx.strokeStyle = 'rgba(200, 255, 0, 0.3)'
+  ctx.lineWidth = Math.max(4, width / 350)
   ctx.setLineDash([arcLen * tracerProgress, arcLen])
-  ctx.shadowColor = 'rgba(255, 255, 255, 0.5)'
-  ctx.shadowBlur = 8
+  ctx.beginPath()
+  ctx.moveTo(ix, iy)
+  ctx.quadraticCurveTo(midX, cpY, lx, ly)
+  ctx.stroke()
+
+  // Core tracer line (bright)
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)'
+  ctx.lineWidth = Math.max(2.5, width / 600)
+  ctx.setLineDash([arcLen * tracerProgress, arcLen])
+  ctx.shadowColor = accentColor
+  ctx.shadowBlur = 12
   ctx.beginPath()
   ctx.moveTo(ix, iy)
   ctx.quadraticCurveTo(midX, cpY, lx, ly)
@@ -485,27 +660,40 @@ export function drawTracerArc(
     const bx = (1 - t) * (1 - t) * ix + 2 * (1 - t) * t * midX + t * t * lx
     const by = (1 - t) * (1 - t) * iy + 2 * (1 - t) * t * cpY + t * t * ly
 
+    // Outer glow
     ctx.beginPath()
-    ctx.arc(bx, by, Math.max(4, width / 300), 0, Math.PI * 2)
+    ctx.arc(bx, by, Math.max(8, width / 180), 0, Math.PI * 2)
+    ctx.fillStyle = 'rgba(200, 255, 0, 0.25)'
+    ctx.fill()
+
+    // Ball dot
+    ctx.beginPath()
+    ctx.arc(bx, by, Math.max(4, width / 350), 0, Math.PI * 2)
     ctx.fillStyle = 'white'
-    ctx.shadowColor = 'rgba(255, 255, 255, 0.8)'
-    ctx.shadowBlur = 12
+    ctx.shadowColor = accentColor
+    ctx.shadowBlur = 16
     ctx.fill()
     ctx.shadowBlur = 0
   }
 
   // Impact point marker
   ctx.beginPath()
-  ctx.arc(ix, iy, Math.max(3, width / 400), 0, Math.PI * 2)
-  ctx.fillStyle = 'rgba(200, 169, 110, 0.9)'
+  ctx.arc(ix, iy, Math.max(5, width / 320), 0, Math.PI * 2)
+  ctx.fillStyle = accentColor
+  ctx.shadowColor = accentColor
+  ctx.shadowBlur = 8
   ctx.fill()
+  ctx.shadowBlur = 0
 
   // Landing point marker (only after animation completes)
   if (tracerProgress >= 1) {
     ctx.beginPath()
-    ctx.arc(lx, ly, Math.max(3, width / 400), 0, Math.PI * 2)
-    ctx.fillStyle = 'rgba(200, 169, 110, 0.9)'
+    ctx.arc(lx, ly, Math.max(5, width / 320), 0, Math.PI * 2)
+    ctx.fillStyle = accentColor
+    ctx.shadowColor = accentColor
+    ctx.shadowBlur = 8
     ctx.fill()
+    ctx.shadowBlur = 0
   }
 
   ctx.restore()
@@ -531,7 +719,7 @@ function approximateQuadLength(
   return len
 }
 
-/** Helper to draw a rounded rectangle */
+/** Rounded rectangle — all corners */
 function roundRect(
   ctx: CanvasRenderingContext2D,
   x: number, y: number,
@@ -548,5 +736,58 @@ function roundRect(
   ctx.arcTo(x, y + h, x, y + h - r, r)
   ctx.lineTo(x, y + r)
   ctx.arcTo(x, y, x + r, y, r)
+  ctx.closePath()
+}
+
+/** Rounded rectangle — top corners only */
+function roundRectTop(
+  ctx: CanvasRenderingContext2D,
+  x: number, y: number,
+  w: number, h: number,
+  r: number,
+) {
+  ctx.beginPath()
+  ctx.moveTo(x + r, y)
+  ctx.lineTo(x + w - r, y)
+  ctx.arcTo(x + w, y, x + w, y + r, r)
+  ctx.lineTo(x + w, y + h)
+  ctx.lineTo(x, y + h)
+  ctx.lineTo(x, y + r)
+  ctx.arcTo(x, y, x + r, y, r)
+  ctx.closePath()
+}
+
+/** Rounded rectangle — left corners only */
+function roundRectLeft(
+  ctx: CanvasRenderingContext2D,
+  x: number, y: number,
+  w: number, h: number,
+  r: number,
+) {
+  ctx.beginPath()
+  ctx.moveTo(x + r, y)
+  ctx.lineTo(x + w, y)
+  ctx.lineTo(x + w, y + h)
+  ctx.lineTo(x + r, y + h)
+  ctx.arcTo(x, y + h, x, y + h - r, r)
+  ctx.lineTo(x, y + r)
+  ctx.arcTo(x, y, x + r, y, r)
+  ctx.closePath()
+}
+
+/** Rounded rectangle — right corners only */
+function roundRectRight(
+  ctx: CanvasRenderingContext2D,
+  x: number, y: number,
+  w: number, h: number,
+  r: number,
+) {
+  ctx.beginPath()
+  ctx.moveTo(x, y)
+  ctx.lineTo(x + w - r, y)
+  ctx.arcTo(x + w, y, x + w, y + r, r)
+  ctx.lineTo(x + w, y + h - r)
+  ctx.arcTo(x + w, y + h, x + w - r, y + h, r)
+  ctx.lineTo(x, y + h)
   ctx.closePath()
 }

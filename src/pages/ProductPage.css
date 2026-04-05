@@ -320,8 +320,15 @@
 .mock-template-card h3 {
   font-size: 13px;
   font-weight: 600;
-  padding: 10px 12px;
+  padding: 8px 12px 2px;
   text-align: center;
+}
+
+.mock-template-desc {
+  font-size: 11px;
+  color: var(--cc-warm-gray);
+  text-align: center;
+  padding: 0 12px 10px;
 }
 
 .mock-template-preview {
@@ -521,15 +528,150 @@
     radial-gradient(ellipse at 70% 40%, rgba(200, 169, 110, 0.15) 0%, transparent 50%);
 }
 
-.mock-preview-overlay {
+/* ---- Broadcast-style overlays ---- */
+.mock-bcast-overlays {
   position: absolute;
-  top: 12px;
-  right: 12px;
-  background: rgba(26, 58, 42, 0.85);
-  backdrop-filter: blur(6px);
-  border-radius: 4px;
-  padding: 8px 12px;
-  color: white;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.mock-bcast-hole {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  gap: 1px;
+}
+
+.mock-bcast-hole-num {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 24px;
+  background: #c8ff00;
+  border-radius: 3px 0 0 3px;
+  color: #0f1923;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.mock-bcast-hole-info {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 1px 8px;
+  background: rgba(15, 25, 35, 0.92);
+  border-radius: 0 3px 3px 0;
+  gap: 0;
+}
+
+.mock-bcast-par {
+  color: #fff;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.mock-bcast-yds {
+  color: rgba(255,255,255,0.5);
+  font-size: 7px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.mock-bcast-lb {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-width: 110px;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.mock-bcast-lb-head {
+  background: #c8ff00;
+  color: #0f1923;
+  font-size: 7px;
+  font-weight: 800;
+  text-align: center;
+  padding: 3px 8px;
+  letter-spacing: 0.5px;
+}
+
+.mock-bcast-lb-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  background: rgba(15, 25, 35, 0.92);
+  border-top: 1px solid rgba(255,255,255,0.05);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.mock-bcast-lb-row span:nth-child(2) {
+  flex: 1;
+}
+
+.bcast-pos {
+  color: #c8ff00;
+  font-weight: 800;
+  font-size: 10px;
+}
+
+.bcast-sc {
+  font-weight: 700;
+  font-size: 9px;
+}
+
+.bcast-sc.under { color: #00d26a; }
+.bcast-sc.over { color: #ff4d4d; }
+
+.mock-bcast-playerbar {
+  position: absolute;
+  bottom: 12px;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.mock-bcast-playerbar .bcast-pos {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  background: #c8ff00;
+  color: #0f1923;
+  font-size: 12px;
+}
+
+.mock-bcast-pname {
+  padding: 0 8px;
+  background: rgba(15, 25, 35, 0.92);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  height: 22px;
+  display: flex;
+  align-items: center;
+}
+
+.mock-bcast-playerbar .bcast-sc {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 22px;
+  background: #00d26a;
+  color: #0f1923;
+  font-size: 10px;
+  font-weight: 800;
 }
 
 .mock-preview-play {
