@@ -220,6 +220,278 @@ export function LandingPage() {
         </div>
       </section>
 
+      {/* ===== Overlay Showcase ===== */}
+      <section className="showcase section">
+        <div className="container">
+          <div className="section-label">Broadcast graphics</div>
+          <h2 className="section-title">Your footage. Our overlays.</h2>
+          <p className="section-subtitle">
+            Every graphic is designed to feel like a real broadcast — inspired by The Open and LIV, built for creators.
+          </p>
+
+          {/* Full-frame demo */}
+          <div className="showcase-frame">
+            <div className="showcase-video">
+              <div className="showcase-video-bg" />
+
+              {/* Hole badge */}
+              <div className="sc-hole-badge">
+                <span className="sc-hole-num">12</span>
+                <div className="sc-hole-info">
+                  <span className="sc-hole-par">PAR 3</span>
+                  <span className="sc-hole-yds">185 YDS</span>
+                </div>
+              </div>
+
+              {/* Leaderboard */}
+              <div className="sc-leaderboard">
+                <div className="sc-lb-header">LEADERBOARD</div>
+                <div className="sc-lb-row">
+                  <span className="sc-lb-pos">1</span>
+                  <span className="sc-lb-name">SIMON</span>
+                  <span className="sc-lb-mv up">&#9650;</span>
+                  <span className="sc-lb-score under">-3</span>
+                </div>
+                <div className="sc-lb-row">
+                  <span className="sc-lb-pos">2</span>
+                  <span className="sc-lb-name">JAMES</span>
+                  <span className="sc-lb-mv" />
+                  <span className="sc-lb-score under">-1</span>
+                </div>
+                <div className="sc-lb-row">
+                  <span className="sc-lb-pos">3</span>
+                  <span className="sc-lb-name">DAVE</span>
+                  <span className="sc-lb-mv down">&#9660;</span>
+                  <span className="sc-lb-score over">+2</span>
+                </div>
+                <div className="sc-lb-row">
+                  <span className="sc-lb-pos">4</span>
+                  <span className="sc-lb-name">MIKE</span>
+                  <span className="sc-lb-mv up">&#9650;</span>
+                  <span className="sc-lb-score over">+4</span>
+                </div>
+              </div>
+
+              {/* Player bar */}
+              <div className="sc-player-bar">
+                <span className="sc-pb-pos">1</span>
+                <span className="sc-pb-name">SIMON</span>
+                <div className="sc-pb-rounds">
+                  <span className="sc-pb-round active">1</span>
+                  <span className="sc-pb-round active">2</span>
+                  <span className="sc-pb-round active">3</span>
+                  <span className="sc-pb-round">4</span>
+                </div>
+                <span className="sc-pb-score under">-3</span>
+              </div>
+
+              {/* Tracer */}
+              <svg className="showcase-tracer" viewBox="0 0 800 450" preserveAspectRatio="none">
+                <path d="M 120 380 Q 400 40 680 320" fill="none" stroke="rgba(200,255,0,0.1)" strokeWidth="16" strokeLinecap="round" strokeDasharray="900" strokeDashoffset="900">
+                  <animate attributeName="stroke-dashoffset" from="900" to="0" dur="2s" begin="1s" fill="freeze" />
+                </path>
+                <path d="M 120 380 Q 400 40 680 320" fill="none" stroke="rgba(200,255,0,0.3)" strokeWidth="5" strokeLinecap="round" strokeDasharray="900" strokeDashoffset="900">
+                  <animate attributeName="stroke-dashoffset" from="900" to="0" dur="2s" begin="1s" fill="freeze" />
+                </path>
+                <path d="M 120 380 Q 400 40 680 320" fill="none" stroke="rgba(255,255,255,0.9)" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="900" strokeDashoffset="900">
+                  <animate attributeName="stroke-dashoffset" from="900" to="0" dur="2s" begin="1s" fill="freeze" />
+                </path>
+                <circle r="6" fill="white" opacity="0">
+                  <animateMotion path="M 120 380 Q 400 40 680 320" dur="2s" begin="1s" fill="freeze" />
+                  <animate attributeName="opacity" from="0" to="1" dur="0.05s" begin="1s" fill="freeze" />
+                </circle>
+                <circle cx="120" cy="380" r="6" fill="#c8ff00" opacity="0">
+                  <animate attributeName="opacity" from="0" to="1" dur="0.1s" begin="1s" fill="freeze" />
+                </circle>
+                <circle cx="680" cy="320" r="6" fill="#c8ff00" opacity="0">
+                  <animate attributeName="opacity" from="0" to="1" dur="0.1s" begin="3s" fill="freeze" />
+                </circle>
+              </svg>
+
+              {/* Distance label on tracer apex */}
+              <div className="sc-tracer-label">
+                <span className="sc-tracer-dist">165</span>
+                <span className="sc-tracer-unit">YDS</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Individual overlay examples */}
+          <div className="showcase-grid">
+            {/* Leaderboard example */}
+            <div className="showcase-card">
+              <h3>Leaderboard</h3>
+              <p>Live standings that update as you enter scores. Colour-coded and ranked automatically.</p>
+              <div className="showcase-example">
+                <div className="sc-leaderboard sc-lg">
+                  <div className="sc-lb-header">LEADERBOARD</div>
+                  <div className="sc-lb-row">
+                    <span className="sc-lb-pos">1</span>
+                    <span className="sc-lb-name">SIMON</span>
+                    <span className="sc-lb-mv up">&#9650;</span>
+                    <span className="sc-lb-score under">-3</span>
+                  </div>
+                  <div className="sc-lb-row">
+                    <span className="sc-lb-pos">2</span>
+                    <span className="sc-lb-name">JAMES</span>
+                    <span className="sc-lb-mv" />
+                    <span className="sc-lb-score under">-1</span>
+                  </div>
+                  <div className="sc-lb-row">
+                    <span className="sc-lb-pos">3</span>
+                    <span className="sc-lb-name">DAVE</span>
+                    <span className="sc-lb-mv down">&#9660;</span>
+                    <span className="sc-lb-score over">+2</span>
+                  </div>
+                  <div className="sc-lb-row">
+                    <span className="sc-lb-pos">4</span>
+                    <span className="sc-lb-name">MIKE</span>
+                    <span className="sc-lb-mv up">&#9650;</span>
+                    <span className="sc-lb-score over">+4</span>
+                  </div>
+                  <div className="sc-lb-row">
+                    <span className="sc-lb-pos">5</span>
+                    <span className="sc-lb-name">TOMMY</span>
+                    <span className="sc-lb-mv" />
+                    <span className="sc-lb-score even">E</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Player bar example */}
+            <div className="showcase-card">
+              <h3>Player bar</h3>
+              <p>Lower-third with position, name, round progress, and live score. One tap to add.</p>
+              <div className="showcase-example">
+                <div className="sc-player-bar sc-lg">
+                  <span className="sc-pb-pos">1</span>
+                  <span className="sc-pb-name">SIMON</span>
+                  <div className="sc-pb-rounds">
+                    <span className="sc-pb-round active">1</span>
+                    <span className="sc-pb-round active">2</span>
+                    <span className="sc-pb-round active">3</span>
+                    <span className="sc-pb-round">4</span>
+                  </div>
+                  <span className="sc-pb-score under">-3</span>
+                </div>
+                <div className="sc-player-bar sc-lg" style={{ marginTop: 8 }}>
+                  <span className="sc-pb-pos">2</span>
+                  <span className="sc-pb-name">JAMES</span>
+                  <div className="sc-pb-rounds">
+                    <span className="sc-pb-round active">1</span>
+                    <span className="sc-pb-round active">2</span>
+                    <span className="sc-pb-round active">3</span>
+                    <span className="sc-pb-round">4</span>
+                  </div>
+                  <span className="sc-pb-score under">-1</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Hole info example */}
+            <div className="showcase-card">
+              <h3>Hole info</h3>
+              <p>Hole number, par, and yardage — auto-generated for every hole in your round.</p>
+              <div className="showcase-example showcase-example-holes">
+                <div className="sc-hole-badge sc-lg">
+                  <span className="sc-hole-num">1</span>
+                  <div className="sc-hole-info">
+                    <span className="sc-hole-par">PAR 4</span>
+                    <span className="sc-hole-yds">385 YDS</span>
+                  </div>
+                </div>
+                <div className="sc-hole-badge sc-lg">
+                  <span className="sc-hole-num">7</span>
+                  <div className="sc-hole-info">
+                    <span className="sc-hole-par">PAR 5</span>
+                    <span className="sc-hole-yds">545 YDS</span>
+                  </div>
+                </div>
+                <div className="sc-hole-badge sc-lg">
+                  <span className="sc-hole-num">12</span>
+                  <div className="sc-hole-info">
+                    <span className="sc-hole-par">PAR 3</span>
+                    <span className="sc-hole-yds">185 YDS</span>
+                  </div>
+                </div>
+                <div className="sc-hole-badge sc-lg">
+                  <span className="sc-hole-num">18</span>
+                  <div className="sc-hole-info">
+                    <span className="sc-hole-par">PAR 4</span>
+                    <span className="sc-hole-yds">420 YDS</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Scorecard example */}
+            <div className="showcase-card showcase-card-wide">
+              <h3>Full scorecard</h3>
+              <p>End-of-round summary with birdie and bogey notation. Circle for under par, square for over — just like the real thing.</p>
+              <div className="showcase-example">
+                <div className="sc-scorecard">
+                  <div className="sc-card-header">
+                    <span className="sc-card-title">ST ANDREWS OLD COURSE</span>
+                    <span className="sc-card-subtitle">ROUND 2</span>
+                  </div>
+                  <div className="sc-card-table">
+                    <div className="sc-card-row sc-card-row-header">
+                      <span className="sc-card-cell sc-card-label">HOLE</span>
+                      {[1,2,3,4,5,6,7,8,9].map(h => (
+                        <span key={h} className="sc-card-cell">{h}</span>
+                      ))}
+                      <span className="sc-card-cell sc-card-total">OUT</span>
+                    </div>
+                    <div className="sc-card-row sc-card-row-par">
+                      <span className="sc-card-cell sc-card-label">PAR</span>
+                      {[4,4,4,3,5,4,4,3,4].map((p, i) => (
+                        <span key={i} className="sc-card-cell">{p}</span>
+                      ))}
+                      <span className="sc-card-cell sc-card-total">35</span>
+                    </div>
+                    <div className="sc-card-row">
+                      <span className="sc-card-cell sc-card-label">SIMON</span>
+                      {[
+                        { s: 4, v: 'par' },
+                        { s: 3, v: 'birdie' },
+                        { s: 4, v: 'par' },
+                        { s: 3, v: 'par' },
+                        { s: 4, v: 'birdie' },
+                        { s: 5, v: 'bogey' },
+                        { s: 3, v: 'birdie' },
+                        { s: 3, v: 'par' },
+                        { s: 4, v: 'par' },
+                      ].map((h, i) => (
+                        <span key={i} className={`sc-card-cell sc-card-${h.v}`}>{h.s}</span>
+                      ))}
+                      <span className="sc-card-cell sc-card-total">33</span>
+                    </div>
+                    <div className="sc-card-row">
+                      <span className="sc-card-cell sc-card-label">JAMES</span>
+                      {[
+                        { s: 5, v: 'bogey' },
+                        { s: 4, v: 'par' },
+                        { s: 4, v: 'par' },
+                        { s: 4, v: 'bogey' },
+                        { s: 5, v: 'par' },
+                        { s: 4, v: 'par' },
+                        { s: 4, v: 'par' },
+                        { s: 2, v: 'birdie' },
+                        { s: 4, v: 'par' },
+                      ].map((h, i) => (
+                        <span key={i} className={`sc-card-cell sc-card-${h.v}`}>{h.s}</span>
+                      ))}
+                      <span className="sc-card-cell sc-card-total">36</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* ===== How It Works ===== */}
       <section className="how section" id="how-it-works">
         <div className="container">
