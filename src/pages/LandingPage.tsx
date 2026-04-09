@@ -428,63 +428,175 @@ export function LandingPage() {
             {/* Scorecard example */}
             <div className="showcase-card showcase-card-wide">
               <h3>Full scorecard</h3>
-              <p>End-of-round summary with birdie and bogey notation. Circle for under par, square for over — just like the real thing.</p>
+              <p>Traditional scoring with birdie circles, bogey squares, and eagle double-circles. The current hole highlights automatically.</p>
               <div className="showcase-example">
                 <div className="sc-scorecard">
-                  <div className="sc-card-header">
-                    <span className="sc-card-title">ST ANDREWS OLD COURSE</span>
-                    <span className="sc-card-subtitle">ROUND 2</span>
+                  {/* Player header */}
+                  <div className="sc-card-player-header">
+                    <div className="sc-card-player-name">SIMON</div>
+                    <div className="sc-card-player-stats">
+                      <div className="sc-card-stat">
+                        <span className="sc-card-stat-label">Position</span>
+                        <span className="sc-card-stat-value">1</span>
+                      </div>
+                      <div className="sc-card-stat">
+                        <span className="sc-card-stat-label">Total</span>
+                        <span className="sc-card-stat-value sc-card-stat-under">-3</span>
+                      </div>
+                      <div className="sc-card-stat">
+                        <span className="sc-card-stat-label">Thru</span>
+                        <span className="sc-card-stat-value">13</span>
+                      </div>
+                    </div>
                   </div>
+                  {/* Front 9 */}
                   <div className="sc-card-table">
                     <div className="sc-card-row sc-card-row-header">
-                      <span className="sc-card-cell sc-card-label">HOLE</span>
+                      <span className="sc-card-cell sc-card-label">Hole</span>
                       {[1,2,3,4,5,6,7,8,9].map(h => (
-                        <span key={h} className="sc-card-cell">{h}</span>
+                        <span key={h} className={`sc-card-cell ${h === 5 ? 'sc-card-current' : ''}`}>{h}</span>
                       ))}
                       <span className="sc-card-cell sc-card-total">OUT</span>
                     </div>
                     <div className="sc-card-row sc-card-row-par">
-                      <span className="sc-card-cell sc-card-label">PAR</span>
-                      {[4,4,4,3,5,4,4,3,4].map((p, i) => (
-                        <span key={i} className="sc-card-cell">{p}</span>
+                      <span className="sc-card-cell sc-card-label">Par</span>
+                      {[4,5,4,3,4,3,4,5,4].map((p, i) => (
+                        <span key={i} className={`sc-card-cell ${i === 4 ? 'sc-card-current' : ''}`}>{p}</span>
                       ))}
-                      <span className="sc-card-cell sc-card-total">35</span>
+                      <span className="sc-card-cell sc-card-total">36</span>
                     </div>
                     <div className="sc-card-row">
-                      <span className="sc-card-cell sc-card-label">SIMON</span>
+                      <span className="sc-card-cell sc-card-label sc-card-round-label">R1</span>
                       {[
                         { s: 4, v: 'par' },
-                        { s: 3, v: 'birdie' },
+                        { s: 4, v: 'birdie' },
                         { s: 4, v: 'par' },
                         { s: 3, v: 'par' },
-                        { s: 4, v: 'birdie' },
-                        { s: 5, v: 'bogey' },
                         { s: 3, v: 'birdie' },
                         { s: 3, v: 'par' },
+                        { s: 3, v: 'birdie' },
+                        { s: 5, v: 'par' },
                         { s: 4, v: 'par' },
                       ].map((h, i) => (
-                        <span key={i} className={`sc-card-cell sc-card-${h.v}`}>{h.s}</span>
+                        <span key={i} className={`sc-card-cell sc-card-${h.v} ${i === 4 ? 'sc-card-current' : ''}`}>{h.s}</span>
                       ))}
                       <span className="sc-card-cell sc-card-total">33</span>
                     </div>
                     <div className="sc-card-row">
-                      <span className="sc-card-cell sc-card-label">JAMES</span>
+                      <span className="sc-card-cell sc-card-label sc-card-round-label">R2</span>
                       {[
                         { s: 5, v: 'bogey' },
-                        { s: 4, v: 'par' },
-                        { s: 4, v: 'par' },
-                        { s: 4, v: 'bogey' },
                         { s: 5, v: 'par' },
                         { s: 4, v: 'par' },
+                        { s: 3, v: 'par' },
                         { s: 4, v: 'par' },
-                        { s: 2, v: 'birdie' },
+                        { s: 2, v: 'eagle' },
+                        { s: 4, v: 'par' },
+                        { s: 6, v: 'bogey' },
+                        { s: 5, v: 'dbogey' },
+                      ].map((h, i) => (
+                        <span key={i} className={`sc-card-cell sc-card-${h.v} ${i === 4 ? 'sc-card-current' : ''}`}>{h.s}</span>
+                      ))}
+                      <span className="sc-card-cell sc-card-total">38</span>
+                    </div>
+                  </div>
+                  {/* Back 9 */}
+                  <div className="sc-card-table" style={{ marginTop: 2 }}>
+                    <div className="sc-card-row sc-card-row-header">
+                      <span className="sc-card-cell sc-card-label">Hole</span>
+                      {[10,11,12,13,14,15,16,17,18].map(h => (
+                        <span key={h} className="sc-card-cell">{h}</span>
+                      ))}
+                      <span className="sc-card-cell sc-card-total">IN</span>
+                    </div>
+                    <div className="sc-card-row sc-card-row-par">
+                      <span className="sc-card-cell sc-card-label">Par</span>
+                      {[4,4,3,5,4,5,3,4,4].map((p, i) => (
+                        <span key={i} className="sc-card-cell">{p}</span>
+                      ))}
+                      <span className="sc-card-cell sc-card-total">36</span>
+                    </div>
+                    <div className="sc-card-row">
+                      <span className="sc-card-cell sc-card-label sc-card-round-label">R1</span>
+                      {[
+                        { s: 4, v: 'par' },
+                        { s: 4, v: 'par' },
+                        { s: 3, v: 'par' },
+                        { s: 4, v: 'birdie' },
+                        { s: 5, v: 'bogey' },
+                        { s: 5, v: 'par' },
+                        { s: 3, v: 'par' },
+                        { s: 4, v: 'par' },
                         { s: 4, v: 'par' },
                       ].map((h, i) => (
                         <span key={i} className={`sc-card-cell sc-card-${h.v}`}>{h.s}</span>
                       ))}
                       <span className="sc-card-cell sc-card-total">36</span>
                     </div>
+                    <div className="sc-card-row">
+                      <span className="sc-card-cell sc-card-label sc-card-round-label">R2</span>
+                      {[
+                        { s: 4, v: 'par' },
+                        { s: 3, v: 'birdie' },
+                        { s: 3, v: 'par' },
+                        { s: 5, v: 'par' },
+                        { s: 4, v: 'par' },
+                        { s: 4, v: 'birdie' },
+                        { s: 3, v: 'par' },
+                        { s: 4, v: 'par' },
+                        { s: 4, v: 'par' },
+                      ].map((h, i) => (
+                        <span key={i} className={`sc-card-cell sc-card-${h.v}`}>{h.s}</span>
+                      ))}
+                      <span className="sc-card-cell sc-card-total">34</span>
+                    </div>
                   </div>
+                  {/* Round totals */}
+                  <div className="sc-card-totals">
+                    <div className="sc-card-totals-row">
+                      <span className="sc-card-totals-label">R1</span>
+                      <span className="sc-card-totals-score">69</span>
+                      <span className="sc-card-totals-par sc-card-stat-under">-3</span>
+                    </div>
+                    <div className="sc-card-totals-row">
+                      <span className="sc-card-totals-label">R2</span>
+                      <span className="sc-card-totals-score">72</span>
+                      <span className="sc-card-totals-par">E</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Leaderboard example */}
+            <div className="showcase-card showcase-card-wide">
+              <h3>Leaderboard</h3>
+              <p>Clean, traditional leaderboard with position, total, round score, and thru — readable at a glance on any device.</p>
+              <div className="showcase-example">
+                <div className="sc-leaderboard-full">
+                  <div className="sc-lbf-header">
+                    <span className="sc-lbf-cell sc-lbf-pos">POS</span>
+                    <span className="sc-lbf-cell sc-lbf-player">PLAYER</span>
+                    <span className="sc-lbf-cell sc-lbf-num">TOT</span>
+                    <span className="sc-lbf-cell sc-lbf-num">THRU</span>
+                    <span className="sc-lbf-cell sc-lbf-num">TDY</span>
+                  </div>
+                  {[
+                    { pos: '1', name: 'SIMON', tot: '-3', thru: '13', tdy: '-2', totClass: 'under', tdyClass: 'under' },
+                    { pos: '2', name: 'JAMES', tot: '-1', thru: 'F', tdy: '-1', totClass: 'under', tdyClass: 'under' },
+                    { pos: '3', name: 'DAVE', tot: 'E', thru: 'F', tdy: '+1', totClass: '', tdyClass: 'over' },
+                    { pos: '4', name: 'MIKE', tot: '+1', thru: '15', tdy: '+3', totClass: 'over', tdyClass: 'over' },
+                    { pos: 'T5', name: 'TOMMY', tot: '+2', thru: 'F', tdy: 'E', totClass: 'over', tdyClass: '' },
+                    { pos: 'T5', name: 'ALEX', tot: '+2', thru: 'F', tdy: '+2', totClass: 'over', tdyClass: 'over' },
+                  ].map((row, i) => (
+                    <div key={i} className={`sc-lbf-row ${i === 0 ? 'sc-lbf-row-leader' : ''}`}>
+                      <span className="sc-lbf-cell sc-lbf-pos">{row.pos}</span>
+                      <span className="sc-lbf-cell sc-lbf-player">{row.name}</span>
+                      <span className={`sc-lbf-cell sc-lbf-num sc-lbf-${row.totClass}`}>{row.tot}</span>
+                      <span className="sc-lbf-cell sc-lbf-num">{row.thru}</span>
+                      <span className={`sc-lbf-cell sc-lbf-num sc-lbf-${row.tdyClass}`}>{row.tdy}</span>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
