@@ -100,3 +100,42 @@ func render(input: URL, output: URL, flight: Flight, debugPoints: [TrackPoint], 
     await writer.finishWriting()
     if writer.status != .completed { throw writer.error ?? Err("render failed") }
 }
+
+/// Diagnostic still: one frame at `time`, downscaled, with tracked points (green)
+/// and optionally the fitted flight (red) drawn on. Optional crop in pixels.
+func still(input: URL, time: Double, output: URL, points: [TrackPoint], flight: Flight?, crop: CGRect?, maxDim: Int = 1400) async throws {
+    let src = try await VideoReader.open(input)
+    let W = src.width, H = src.height
+    var got: CVPixelBuffer?
+    while let fr = src.nextFrame() { if fr.time >= time { got = fr.buffer; break } }
+    src.reader.cancelReading()
+    guard let pb = got else { throw Err("no frame at \(time)s") }
+    CVPixelBufferLockBaseAddress(pb, [])
+    defer { CVPixelBufferUnlockBaseAddress(pb, []) }
+    let space = CGColorSpace(name: CGColorSpace.sRGB)!
+    let info = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+    guard let full = CGContext(data: CVPixelBufferGetBaseAddress(pb), width: W, height: H, bitsPerComponent: 8,
+                               bytesPerRow: CVPixelBufferGetBytesPerRow(pb), space: space, bitmapInfo: info) else { throw Err("no context") }
+    full.translateBy(x: 0, y: CGFloat(H)); full.scaleBy(x: 1, y: -1)
+    let region = crop ?? CGRect(x: 0, y: 0, width: W, height: H)
+    let k = Double(max(1, Int(region.width))) / Double(maxDim)  // marker size follows zoom
+    let mark = max(1.5, 3 * max(k, 0.25))
+    if let f = flight {
+        full.setStrokeColor(red: 1, green: 0.2, blue: 0.1, alpha: 0.9); full.setLineWidth(mark * 0.8)
+        var u = 0.0; let p0 = f.pos(0); full.move(to: CGPoint(x: p0.x, y: p0.y))
+        while u < f.landing { u += 1.0 / 120; let p = f.pos(u); full.addLine(to: CGPoint(x: p.x, y: p.y)) }
+        full.strokePath()
+    }
+    full.setStrokeColor(red: 0.1, green: 1, blue: 0.2, alpha: 1); full.setLineWidth(mark * 0.5)
+    for p in points { full.strokeEllipse(in: CGRect(x: p.x - mark * 2, y: p.y - mark * 2, width: mark * 4, height: mark * 4)) }
+    guard let img = full.makeImage(),
+          let cut = img.cropping(to: CGRect(x: region.minX, y: region.minY, width: region.width, height: region.height)) else { throw Err("no image") }
+    let s = min(1, Double(maxDim) / Double(max(cut.width, cut.height)))
+    let ow = Int(Double(cut.width) * s), oh = Int(Double(cut.height) * s)
+    guard let out = CGContext(data: nil, width: ow, height: oh, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: info) else { throw Err("no context") }
+    out.interpolationQuality = .high
+    out.draw(cut, in: CGRect(x: 0, y: 0, width: ow, height: oh))
+    guard let final = out.makeImage(), let dest = CGImageDestinationCreateWithURL(output as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { throw Err("no dest") }
+    CGImageDestinationAddImage(dest, final, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+    CGImageDestinationFinalize(dest)
+}

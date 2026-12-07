@@ -27,7 +27,7 @@ final class VideoReader {
         self.width = width; self.height = height; self.fps = fps; self.duration = duration
     }
 
-    static func open(_ url: URL, audioPassthrough: Bool = false) async throws -> VideoReader {
+    static func open(_ url: URL, audioPassthrough: Bool = false, from: Double? = nil, length: Double? = nil) async throws -> VideoReader {
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else {
             throw Err("no video track in \(url.lastPathComponent)")
@@ -54,6 +54,12 @@ final class VideoReader {
         }
         let fps = Double(try await track.load(.nominalFrameRate))
         let duration = try await asset.load(.duration).seconds
+        if let from {
+            // A range that runs past the end of the clip makes the composition reader fail.
+            let start = max(0, min(from, duration - 0.1))
+            reader.timeRange = CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 600),
+                                           duration: CMTime(seconds: max(0.05, min(length ?? 3600, duration - start)), preferredTimescale: 600))
+        }
         guard reader.startReading() else { throw reader.error ?? Err("cannot start reading") }
         return VideoReader(asset: asset, reader: reader, videoOutput: out, audioOutput: audioOut,
                            audioFormat: audioFmt, width: Int(comp.renderSize.width),
@@ -81,6 +87,36 @@ func lumaPlane(_ pb: CVPixelBuffer) -> [UInt8] {
             for x in 0..<w {
                 let p = row + x * 4
                 dst[x] = UInt8((UInt16(p[0]) + 2 * UInt16(p[1]) + UInt16(p[2])) >> 2)
+            }
+        }
+    }
+    return out
+}
+
+/// Luma plane box-averaged down by an integer factor. 4K phone footage is analysed
+/// at about 1080p: the ball is still several pixels wide, grass texture and sensor
+/// noise average out, and everything runs faster.
+func lumaPlane(_ pb: CVPixelBuffer, factor: Int) -> [UInt8] {
+    if factor <= 1 { return lumaPlane(pb) }
+    CVPixelBufferLockBaseAddress(pb, .readOnly)
+    defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+    let w = CVPixelBufferGetWidth(pb) / factor, h = CVPixelBufferGetHeight(pb) / factor
+    let stride = CVPixelBufferGetBytesPerRow(pb)
+    let base = CVPixelBufferGetBaseAddress(pb)!.assumingMemoryBound(to: UInt8.self)
+    var out = [UInt8](repeating: 0, count: w * h)
+    let div = UInt32(factor * factor * 4)
+    out.withUnsafeMutableBufferPointer { o in
+        for y in 0..<h {
+            for x in 0..<w {
+                var acc: UInt32 = 0
+                for dy in 0..<factor {
+                    let row = base + (y * factor + dy) * stride + x * factor * 4
+                    for dx in 0..<factor {
+                        let q = row + dx * 4
+                        acc += UInt32(q[0]) + 2 * UInt32(q[1]) + UInt32(q[2])
+                    }
+                }
+                o[y * w + x] = UInt8(acc / div)
             }
         }
     }

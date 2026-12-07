@@ -66,6 +66,9 @@ func simulate(_ s: Shot, dt: Double = 1.0 / 240, maxTime: Double = 14) -> [(x: D
 }
 
 struct PhysicsFit {
+    /// False when the answer is pinned against a limit or misses the tracked points:
+    /// the camera assumptions were wrong and the extrapolation must not be drawn.
+    var trusted: Bool { shot.speed < 93 && shot.speed > 6 && shot.launch > 2 && shot.launch < 58 && rms < 3.5 }
     var shot: Shot
     var path: [(x: Double, y: Double, z: Double)]
     var rms: Double
@@ -79,7 +82,7 @@ func fitPhysics(_ pts: [TrackPoint], impact: Double, fps: Double, camera: Camera
                 landingPx: (x: Double, y: Double)?) -> PhysicsFit? {
     let dt = 1.0 / 240
     func unpack(_ p: [Double]) -> Shot {
-        Shot(speed: min(95, max(5, p[0])), launch: min(60, max(1, p[1])), azimuth: min(30, max(-30, p[2])),
+        Shot(speed: min(95, max(5, p[0])), launch: min(60, max(1, p[1])), azimuth: min(175, max(-175, p[2])),
              lift: min(0.006, max(0, p[3])), side: min(0.003, max(-0.003, p[4])), delay: min(2 / fps, max(-2 / fps, p[5])))
     }
     var useLanding = false
@@ -146,10 +149,13 @@ func fitPhysics(_ pts: [TrackPoint], impact: Double, fps: Double, camera: Camera
     }
     // Several starting points, because speed and launch angle trade off early in the fit.
     var best: (p: [Double], c: Double)?
-    for v0 in [30.0, 50, 70] {
-        for la in [10.0, 22, 36] {
-            let r = descend(from: [v0, la, 0, 0.0028, 0, 0])
-            if r.c < (best?.c ?? .infinity) { best = r }
+    // Direction too: the camera may be behind the player, face-on, or anywhere between.
+    for az in [0.0, 60, -60] {
+        for v0 in [30.0, 60] {
+            for la in [12.0, 30] {
+                let r = descend(from: [v0, la, az, 0.0028, 0, 0])
+                if r.c < (best?.c ?? .infinity) { best = r }
+            }
         }
     }
     // A confirmed landing refines the automatic answer rather than competing with it.
