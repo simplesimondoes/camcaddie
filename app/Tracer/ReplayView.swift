@@ -189,6 +189,7 @@ struct ResultView: View {
     @State private var shared: SharedClip?
     @State private var exportFailed = false
     @State private var editing = false
+    @State private var describing = false
     @State private var overlayPicture: CGImage?
 
     var body: some View {
@@ -225,15 +226,20 @@ struct ResultView: View {
                     .disabled(exporting || adding)
             }
             if details.isGroup {
-                PlayerChips(details: details, hole: hole)
+                PlayerChips(details: details, hole: hole, keeping: true)
                     .disabled(exporting || adding)
                     .padding(.top, 10)
             }
 
             VStack(spacing: 0) {
                 Rectangle().fill(Sonna.line).frame(height: 1)
+                Button { describing = true } label: {
+                    SonnaRow(label: "Club and distance", value: shotSummary, opens: true)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Choose what the shot's card says")
                 Button { editing = true } label: {
-                    SonnaRow(label: "Video details", value: details.summary, opens: true)
+                    SonnaRow(label: "Video details", value: details.holeSummary, opens: true)
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Choose what is written over the video")
@@ -279,6 +285,9 @@ struct ResultView: View {
         .onDisappear { replay?.stop() }
         .sheet(item: $shared) { clip in ActivityView(url: clip.url) }
         .sheet(isPresented: $editing) { DetailsView(details: details) }
+        .sheet(isPresented: $describing) {
+            ShotView(facts: $details.facts, details: details) { hole.nextShot(for: $0) }
+        }
         .sheet(isPresented: $showTracer, onDismiss: {
             // The marking screen opens once this sheet has gone, not on top of it.
             if wantsMark { wantsMark = false; mark() }
@@ -320,6 +329,11 @@ struct ResultView: View {
         }
         .padding(.horizontal, 20)
         .background(Sonna.paper.ignoresSafeArea())
+    }
+
+    private var shotSummary: String {
+        let summary = details.facts.summary(unit: details.overlay.unit)
+        return summary.isEmpty ? "Add" : summary
     }
 
     private var addLabel: String {

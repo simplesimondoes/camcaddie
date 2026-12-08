@@ -17,6 +17,7 @@ struct HoleView<Sources: View>: View {
     @State private var choosing = false
     @State private var reeling = false
     @State private var trimming: KeptShot?
+    @State private var describing: KeptShot?
 
     private var title: String {
         details.overlay.hole.map { "Hole \($0)" } ?? "This hole"
@@ -61,7 +62,7 @@ struct HoleView<Sources: View>: View {
                 .buttonStyle(.plain)
                 .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Sonna.paper)
                 Button { choosing = true } label: {
-                    SonnaRow(label: "Players", value: details.isGroup ? details.everyone.map(details.label).joined(separator: ", ") : "Just you", opens: true)
+                    SonnaRow(label: "Players", value: details.playersSummary(round: rounds.round), opens: true)
                 }
                 .buttonStyle(.plain)
                 .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Sonna.paper)
@@ -102,11 +103,22 @@ struct HoleView<Sources: View>: View {
         .padding(.horizontal, 20)
         .padding(.bottom, 12)
         .sheet(isPresented: $editing) { DetailsView(details: details, round: rounds.round) }
-        .sheet(isPresented: $choosing) { PlayersView(details: details, hole: hole, round: rounds.round) }
+        .sheet(isPresented: $choosing) { PlayersView(details: details, hole: hole, round: rounds.round, made: reel.films.count) }
         .sheet(isPresented: $finishing) {
             FinishHoleView(hole: hole, details: details, rounds: rounds, reel: reel) { finishing = false }
         }
         .sheet(isPresented: $reeling) { ReelView(reel: reel, round: rounds.round, details: details) }
+        .sheet(item: $describing) { shot in
+            ShotView(facts: Binding(
+                get: { hole.facts(shot.id) ?? ShotFacts(player: shot.player, shot: shot.shot, club: shot.club, toPin: shot.toPin, shotLength: shot.shotLength) },
+                set: { facts in
+                    hole.update(shot.id, to: facts)
+                    // The next shot's number follows whatever this one became.
+                    details.overlay.shot = hole.nextShot(for: details.playing)
+                }), details: details) { player in
+                hole.number(for: details.partner(player)?.id, moving: shot.id)
+            }
+        }
         .sheet(item: $trimming) { shot in
             TrimShotView(shot: shot, colour: details.colour(shot.player)) { range in
                 hole.trim(shot, to: range)
@@ -120,7 +132,7 @@ struct HoleView<Sources: View>: View {
     private func row(_ shot: KeptShot) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                Button { trimming = shot } label: {
+                Button { describing = shot } label: {
                     HStack(spacing: 14) {
                         ShotThumbnail(shot: shot, colour: details.colour(shot.player))
                         VStack(alignment: .leading, spacing: 2) {
@@ -132,14 +144,19 @@ struct HoleView<Sources: View>: View {
                                 .foregroundStyle(Sonna.inkMute)
                         }
                         Spacer()
-                        Image(systemName: "scissors")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(Sonna.inkMute)
-                            .frame(width: 44, height: 44)
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Shot \(shot.shot) details")
+                .accessibilityHint("Choose the player, the club and the distance")
+                Button { trimming = shot } label: {
+                    Image(systemName: "scissors")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Sonna.inkMute)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.borderless)
                 .accessibilityLabel("Trim shot \(shot.shot)")
                 Button {
                     hole.remove(shot)
@@ -161,7 +178,9 @@ struct HoleView<Sources: View>: View {
     private func caption(_ shot: KeptShot) -> String {
         var parts = [String(format: "%.1f s", shot.seconds)]
         if details.isGroup { parts.insert(details.label(shot.player) + (shot.club.isEmpty ? "" : ", shot \(shot.shot)"), at: 0) }
+        if let far = shot.shotLength { parts.append("\(far) \(details.overlay.unit)") }
         if let pin = shot.toPin { parts.append("\(pin) \(details.overlay.unit) to pin") }
+        if shot.club.isEmpty, shot.shotLength == nil, shot.toPin == nil { parts.append("tap to add club and distance") }
         if !shot.analysis.fullFlight { parts.append("line to last sighting") }
         return parts.joined(separator: " \u{00B7} ")
     }
@@ -263,10 +282,10 @@ struct FinishHoleView: View {
                     .padding(.top, 10)
 
                 HStack(spacing: 0) {
-                    step("minus", by: -1, for: nil)
+                    step("minus", by: -1, for: details.lead)
                     Spacer()
                     VStack(spacing: 4) {
-                        Text("\(strokes[nil] ?? 1)")
+                        Text("\(strokes[details.lead] ?? 1)")
                             .font(.system(size: 72, weight: .heavy)).monospacedDigit()
                             .foregroundStyle(Sonna.ink)
                             .contentTransition(.numericText())
@@ -278,7 +297,7 @@ struct FinishHoleView: View {
                         }
                     }
                     Spacer()
-                    step("plus", by: 1, for: nil)
+                    step("plus", by: 1, for: details.lead)
                 }
                 .padding(.top, 28)
             }
@@ -402,8 +421,9 @@ struct FinishHoleView: View {
                 Circle().fill(Players.tint(details.colour(id))).frame(width: 12, height: 12)
                     .overlay(Circle().stroke(Sonna.ink.opacity(0.15), lineWidth: 1))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(details.label(id))
+                    Text(details.name(id))
                         .font(.system(size: 17, weight: .bold))
+                        .lineLimit(1)
                         .foregroundStyle(Sonna.ink)
                     if let row {
                         Text(row.total.isEmpty ? row.result : "\(row.result) \u{00B7} \(row.total)")

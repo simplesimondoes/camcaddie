@@ -9,6 +9,7 @@ import SwiftUI
 final class ShotDetails {
     private static let key = "shotOverlay"
     private static let partnersKey = "partners"
+    private static let outKey = "ownerOut"
 
     var overlay: ShotOverlay {
         didSet {
@@ -22,6 +23,12 @@ final class ShotDetails {
         didSet {
             if let data = try? JSONEncoder().encode(partners) { UserDefaults.standard.set(data, forKey: Self.partnersKey) }
         }
+    }
+
+    /// Set when the phone's owner filmed someone else and is not in the video. It only
+    /// counts while there is a partner to show instead: see `ownerOut`.
+    var sitsOut: Bool {
+        didSet { UserDefaults.standard.set(sitsOut, forKey: Self.outKey) }
     }
 
     /// Who hits the next shot: a partner's id, or nil for the phone's owner.
@@ -38,6 +45,8 @@ final class ShotDetails {
         saved.watermark = Brand.name
         overlay = saved
         partners = UserDefaults.standard.data(forKey: Self.partnersKey).flatMap { try? JSONDecoder().decode([Partner].self, from: $0) } ?? []
+        sitsOut = UserDefaults.standard.bool(forKey: Self.outKey)
+        playing = lead
     }
 
     /// One line for the result screen, such as "Hole 7 · Shot 2 · 8 iron".
@@ -63,9 +72,6 @@ struct DetailsView: View {
     /// The round linked from Sonna Golf, which knows the par and length of each hole.
     var round: SonnaRound?
     @Environment(\.dismiss) private var dismiss
-
-    private static let clubs = ["Driver", "3 wood", "5 wood", "7 wood", "Hybrid", "2 iron", "3 iron", "4 iron", "5 iron", "6 iron",
-                                "7 iron", "8 iron", "9 iron", "Pitching wedge", "Gap wedge", "Sand wedge", "Lob wedge", "Putter"]
 
     var body: some View {
         NavigationStack {
@@ -93,14 +99,18 @@ struct DetailsView: View {
                         .pickerStyle(.segmented)
                     }
                 }
-                Section("Score") {
-                    TextField("Your initials", text: $details.overlay.initials)
-                        .textInputAutocapitalization(.characters)
-                        .autocorrectionDisabled()
+                Section {
+                    if !details.ownerOut {
+                        TextField("Your name or initials", text: Binding(
+                            get: { details.overlay.initials },
+                            set: { details.overlay.initials = String($0.prefix(24)) }))
+                            .textInputAutocapitalization(.words)
+                            .autocorrectionDisabled()
+                    }
                     Toggle("Show score", isOn: Binding(
                         get: { details.overlay.scoreToPar != nil },
                         set: { details.overlay.scoreToPar = $0 ? 0 : nil }))
-                    if let score = details.overlay.scoreToPar {
+                    if !details.ownerOut, let score = details.overlay.scoreToPar {
                         Stepper(value: Binding(get: { score }, set: { details.overlay.scoreToPar = $0 }), in: -30...60) {
                             HStack {
                                 Text("Against par")
@@ -111,13 +121,18 @@ struct DetailsView: View {
                         }
                     }
                     NumberRow(label: "Holes played", value: $details.overlay.through, range: 0...18)
+                } header: {
+                    Text("Score")
+                } footer: {
+                    if details.ownerOut { Text("You are not in this video. Names and scores are set under Players.") }
                 }
                 Section("This shot") {
                     NumberRow(label: "Shot number", value: $details.overlay.shot, range: 1...20)
                     Picker("Club", selection: $details.overlay.club) {
                         Text("Off").tag("")
-                        ForEach(Self.clubs, id: \.self) { Text($0).tag($0) }
+                        ForEach(ShotFacts.clubs, id: \.self) { Text($0).tag($0) }
                     }
+                    NumberRow(label: "Shot length", value: $details.overlay.shotLength, range: 1...999)
                     NumberRow(label: "Distance to pin", value: $details.overlay.toPin, range: 1...999)
                 }
                 Section {

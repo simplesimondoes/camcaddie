@@ -11,6 +11,8 @@ struct KeptShot: Codable, Identifiable {
     var shot: Int
     var club: String
     var toPin: Int?
+    /// How far it went, in the video's unit. Missing in holes saved before it could be entered.
+    var shotLength: Int?
     /// The part of the kept clip that goes into the video, in seconds. Missing in holes saved before trimming existed.
     var start: Double?
     var end: Double?
@@ -60,6 +62,27 @@ final class HoleStore {
 
     func has(_ player: UUID) -> Bool { shots.contains { $0.player == player } }
 
+    /// What a kept shot's card says.
+    func facts(_ id: UUID) -> ShotFacts? {
+        shots.first { $0.id == id }.map { ShotFacts(player: $0.player, shot: $0.shot, club: $0.club, toPin: $0.toPin, shotLength: $0.shotLength) }
+    }
+
+    /// Changes a kept shot's player, number, club or distances.
+    func update(_ id: UUID, to facts: ShotFacts) {
+        guard let index = shots.firstIndex(where: { $0.id == id }) else { return }
+        shots[index].player = facts.player
+        shots[index].shot = facts.shot ?? shots[index].shot
+        shots[index].club = facts.club
+        shots[index].toPin = facts.toPin
+        shots[index].shotLength = facts.shotLength
+        save()
+    }
+
+    /// The number a kept shot takes when it is given to `player`: one after their others.
+    func number(for player: UUID?, moving id: UUID) -> Int {
+        (shots.last { $0.player == player && $0.id != id }?.shot ?? 0) + 1
+    }
+
     /// Seconds kept either side of the shot, so the trim can still be widened a little later.
     private static let margin = 2.0
 
@@ -89,12 +112,16 @@ final class HoleStore {
             kept.input = clip
         }
         let number = details.overlay.shot ?? nextShot(for: details.playing)
-        shots.append(KeptShot(file: name, analysis: kept, shot: number, club: details.overlay.club, toPin: details.overlay.toPin,
+        shots.append(KeptShot(file: name, analysis: kept, shot: number, club: details.overlay.club, toPin: details.overlay.toPin, shotLength: details.overlay.shotLength,
                               start: shown.lowerBound, end: shown.upperBound, player: details.partner(details.playing)?.id))
         save()
-        // Ready for the next one: the number moves on, the distance no longer applies.
-        details.overlay.shot = number + 1
-        details.overlay.toPin = nil
+        // Ready for the next one: the number moves on, the club and distances no longer apply.
+        var next = details.overlay
+        next.shot = number + 1
+        next.club = ""
+        next.toPin = nil
+        next.shotLength = nil
+        details.overlay = next
     }
 
     /// Changes which part of a kept shot goes into the video.
@@ -146,6 +173,7 @@ final class HoleStore {
             overlay.shot = kept.shot
             overlay.club = kept.club
             overlay.toPin = kept.toPin
+            overlay.shotLength = kept.shotLength
             return FilmShot(analysis: kept.analysis, range: kept.range, overlay: overlay, colour: details.colour(kept.player))
         }
     }
@@ -195,6 +223,7 @@ extension ShotOverlay {
         next.shot = 1
         next.club = ""
         next.toPin = nil
+        next.shotLength = nil
         return next
     }
 }

@@ -376,7 +376,12 @@ extension ShotOverlay {
         if how != .card {
             let name = round.course.isEmpty ? round.event : round.course
             if !name.isEmpty { course = name }
-            if initials.isEmpty || (how == .linked && initials == previous?.initials) { initials = round.initials }
+            if initials.isEmpty || (how == .linked && initials == previous?.initials) {
+                initials = round.initials
+            } else if how == .linked, let was = previous?.player, !was.isEmpty, initials == was {
+                // The full name was in use: a round linked as someone else takes their full name.
+                initials = round.player
+            }
             let behind = how == .refreshed && (through ?? 0) > round.holesPlayed
             if !behind {
                 // A hole that was already scored when it was chosen was picked off the card,
@@ -390,6 +395,7 @@ extension ShotOverlay {
                         shot = 1
                         club = ""
                         toPin = nil
+                        shotLength = nil
                     }
                 }
                 if let hole, round.hole(hole) != nil {

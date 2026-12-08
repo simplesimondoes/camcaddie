@@ -31,7 +31,7 @@ struct ContentView: View {
                     } sources: {
                         sources(record: details.isGroup
                             ? "Record \(details.label(details.playing)), shot \(hole.nextShot(for: details.playing))"
-                            : "Record shot \(hole.nextShot(for: nil))")
+                            : "Record shot \(hole.nextShot(for: details.playing))")
                     }
                 }
             case .working(let status): working(status)
@@ -126,7 +126,7 @@ struct ContentView: View {
                 }
                 .buttonStyle(.plain)
                 Button { choosing = true } label: {
-                    SonnaRow(label: "Players", value: details.isGroup ? details.everyone.map(details.label).joined(separator: ", ") : "Just you", opens: true)
+                    SonnaRow(label: "Players", value: details.playersSummary(round: rounds.round), opens: true)
                 }
                 .buttonStyle(.plain)
                 if !reel.films.isEmpty {
@@ -145,7 +145,7 @@ struct ContentView: View {
         .padding(.horizontal, 20)
         .padding(.bottom, 12)
         .sheet(isPresented: $editing) { DetailsView(details: details, round: rounds.round) }
-        .sheet(isPresented: $choosing) { PlayersView(details: details, hole: hole, round: rounds.round) }
+        .sheet(isPresented: $choosing) { PlayersView(details: details, hole: hole, round: rounds.round, made: reel.films.count) }
         .sheet(isPresented: $reeling) { ReelView(reel: reel, round: rounds.round, details: details) }
     }
 

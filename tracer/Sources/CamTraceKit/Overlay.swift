@@ -20,6 +20,8 @@ public struct ShotOverlay: Codable, Sendable, Equatable {
     public var shot: Int?
     public var club = ""
     public var toPin: Int?
+    /// How far the shot went, in `unit`.
+    public var shotLength: Int?
     public var watermark = ""
     /// Everyone in the group, in a fixed order, for a video with more than one player.
     /// Empty for a player on their own. `initials` and `scoreToPar` above stay those of
@@ -43,6 +45,7 @@ public struct ShotOverlay: Codable, Sendable, Equatable {
         shot = try c.decodeIfPresent(Int.self, forKey: .shot)
         club = try c.decodeIfPresent(String.self, forKey: .club) ?? ""
         toPin = try c.decodeIfPresent(Int.self, forKey: .toPin)
+        shotLength = try c.decodeIfPresent(Int.self, forKey: .shotLength)
         watermark = try c.decodeIfPresent(String.self, forKey: .watermark) ?? ""
         players = try c.decodeIfPresent([OverlayPlayer].self, forKey: .players) ?? []
         playing = try c.decodeIfPresent(UUID.self, forKey: .playing)
@@ -51,7 +54,7 @@ public struct ShotOverlay: Codable, Sendable, Equatable {
     var hasBar: Bool { hole != nil || !course.isEmpty || par != nil || holeLength != nil }
     var hasScore: Bool { !initials.isEmpty || scoreToPar != nil }
     var hasPlayers: Bool { players.count > 1 }
-    var hasCard: Bool { shot != nil || !club.isEmpty || toPin != nil }
+    var hasCard: Bool { shot != nil || !club.isEmpty || toPin != nil || shotLength != nil }
     public var isEmpty: Bool { !hasBar && !hasScore && !hasCard && !hasPlayers && watermark.isEmpty }
 
     var scoreText: String? { scoreToPar.map(scoreLabel) }
@@ -60,6 +63,15 @@ public struct ShotOverlay: Codable, Sendable, Equatable {
 /// "+2", "E" or "−1".
 func scoreLabel(_ s: Int) -> String {
     s == 0 ? "E" : s > 0 ? "+\(s)" : "\u{2212}\(-s)"
+}
+
+/// A name cut down for a tight spot: initials stay as typed, a longer name gives the
+/// first letters of its words, "Tess Tracer" becoming "TT".
+public func shortName(_ name: String) -> String {
+    let whole = name.trimmingCharacters(in: .whitespaces).uppercased()
+    guard whole.count > 3 else { return whole }
+    let words = whole.split(separator: " ")
+    return words.count > 1 ? String(words.prefix(3).compactMap(\.first)) : String(whole.prefix(3))
 }
 
 /// One of the players in a group video: who they are, how they stand, and the colour of their line.
@@ -223,7 +235,9 @@ private func paint(_ o: ShotOverlay, into ctx: CGContext, width W: CGFloat, heig
         if o.hasBar || o.hasScore {
             let radius = 11 * u
             var x = left
-            let scoreW = o.hasScore ? 172 * u : 0
+            // The score box grows for a full name, up to a point; past that the name is set smaller.
+            let whoW = o.initials.isEmpty ? 0 : Line(o.initials.uppercased(), size: 33 * u, weight: 0.4, colour: white, tracking: 0.03).width
+            let scoreW = o.hasScore ? max(172 * u, min(whoW + 52 * u, 350 * u)) : 0
             let holeW = o.hole != nil ? 134 * u : 0
             if let hole = o.hole {
                 p.box(CGRect(x: x, y: barTop, width: holeW, height: barH), lime, radius: radius, corners: (true, false, false, true))
@@ -267,10 +281,21 @@ private func paint(_ o: ShotOverlay, into ctx: CGContext, width W: CGFloat, heig
         if o.hasPlayers {
             let pad = 14 * u, dot = 14 * u, afterDot = 8 * u, beforeScore = 10 * u, between = 8 * u
             var x = left
-            for (n, player) in o.players.prefix(4).enumerated() {
+            let shown = Array(o.players.prefix(4))
+            let full = shown.enumerated().map { n, player in player.initials.isEmpty ? "P\(n + 1)" : player.initials.trimmingCharacters(in: .whitespaces).uppercased() }
+            func chip(_ label: String, _ player: OverlayPlayer) -> CGFloat {
+                let name = Line(label, size: 27 * u, weight: 0.4, colour: white, tracking: 0.03)
+                let score = player.scoreToPar.map { Line(scoreLabel($0), size: 27 * u, weight: 0.56, colour: white) }
+                return pad + dot + afterDot + name.width + (score.map { beforeScore + $0.width } ?? 0) + pad
+            }
+            // Full names while they fit beside "through"; initials when they do not.
+            let room = barW - (through == nil ? 0 : throughW + 4 * u)
+            let wanted = zip(full, shown).reduce(0) { $0 + chip($1.0, $1.1) } + between * CGFloat(max(0, shown.count - 1))
+            let labels = wanted <= room ? full : full.map(shortName)
+            for (n, player) in shown.enumerated() {
                 let active = player.id == o.playing
                 let colour = active ? ink : white
-                let label = player.initials.isEmpty ? "P\(n + 1)" : String(player.initials.uppercased().prefix(3))
+                let label = labels[n]
                 let name = Line(label, size: 27 * u, weight: 0.4, colour: colour, tracking: 0.03)
                 let score = player.scoreToPar.map { Line(scoreLabel($0), size: 27 * u, weight: 0.56, colour: colour) }
                 let w = pad + dot + afterDot + name.width + (score.map { beforeScore + $0.width } ?? 0) + pad
@@ -300,6 +325,7 @@ private func paint(_ o: ShotOverlay, into ctx: CGContext, width W: CGFloat, heig
         var rows: [(Line, CGFloat)] = []   // line and the room it takes
         if let shot = o.shot { rows.append((Line("SHOT \(shot)", size: 31 * u, weight: 0.3, colour: white, tracking: 0.03), 48 * u)) }
         if !o.club.isEmpty { rows.append((Line(o.club, size: 60 * u, weight: 0.56, colour: white, tracking: -0.01, fit: W - 2 * cardLeft - 81 * u), 64 * u)) }
+        if let far = o.shotLength { rows.append((Line("\(far) \(o.unit)", size: 40 * u, weight: 0.23, colour: white), 52 * u)) }
         if let pin = o.toPin { rows.append((Line("\(pin) \(o.unit) to pin", size: 40 * u, weight: 0.23, colour: white), 52 * u)) }
         let stripe = 13 * u, padLeft = 28 * u, padRight = 44 * u, padY = 11 * u
         let cardW = max(300 * u, stripe + padLeft + (rows.map { $0.0.width }.max() ?? 0) + padRight)
@@ -358,13 +384,19 @@ func paintEndCard(_ card: FilmEndCard, into ctx: CGContext, width W: CGFloat, he
         p.text(Line(card.heading.uppercased(), size: 34 * u, weight: 0.4, colour: ink, tracking: 0.04, fit: cardW - 60 * u), x: W / 2, midY: top + band / 2, centred: true)
     }
     var y = top + band + padY
-    for row in table {
-        let mid = y + tableRow / 2, edge = 48 * u, dot = 11 * u
+    // Full names take a narrower setting and push the results along; initials sit as before.
+    let edge = 48 * u, dot = 11 * u
+    let rowNames = table.map { $0.name.trimmingCharacters(in: .whitespaces).uppercased() }
+    let nameSize = (rowNames.contains { $0.count > 3 } ? 40 : 50) * u
+    let nameLines = rowNames.map { Line($0, size: nameSize, weight: 0.56, colour: white, tracking: 0.02, fit: cardW * 0.4) }
+    let nameX = left + edge + 2 * dot + 18 * u
+    let from = max(left + 218 * u, nameX + (nameLines.map(\.width).max() ?? 0) + 30 * u)
+    for (n, row) in table.enumerated() {
+        let mid = y + tableRow / 2
         p.dot(x: left + edge + dot, y: mid, radius: dot, tracerColours[min(max(row.colour, 0), tracerColours.count - 1)])
-        p.text(Line(String(row.name.uppercased().prefix(3)), size: 50 * u, weight: 0.56, colour: white, tracking: 0.02), x: left + edge + 2 * dot + 18 * u, midY: mid)
+        p.text(nameLines[n], x: nameX, midY: mid)
         let total = Line(row.total, size: 50 * u, weight: 0.56, colour: lime)
         p.text(total, x: left + cardW - edge - total.width, midY: mid)
-        let from = left + 218 * u
         p.text(Line(row.result, size: 40 * u, weight: 0.23, colour: white, fit: left + cardW - edge - total.width - 24 * u - from), x: from, midY: mid)
         y += tableRow
     }
@@ -433,9 +465,14 @@ func paintRoundCard(_ card: RoundCard, into ctx: CGContext, width W: CGFloat, he
     p.text(Line(heading.uppercased(), size: 36 * u, weight: 0.4, colour: ink, tracking: 0.04, fit: cardW - 60 * u), x: W / 2, midY: top + band / 2, centred: true)
 
     // A name column, nine holes, and the nine's sum.
-    let labelW = 150 * u, sumW = 124 * u
-    let cell = (cardW - 2 * padX - labelW - sumW) / 9
+    let sumW = 124 * u
     let size = min(36 * u, rowH * 0.54), small = size * 0.74
+    // The name column grows for full names, as far as the hole columns can spare.
+    let gridDot = min(10 * u, rowH * 0.17), nameInset = 16 * u + 2 * gridDot + 12 * u
+    let gridNames = players.map { $0.name.trimmingCharacters(in: .whitespaces).uppercased() }
+    let widest = gridNames.map { Line($0, size: size, weight: 0.56, colour: white, tracking: 0.02).width }.max() ?? 0
+    let labelW = max(150 * u, min(nameInset + widest + 18 * u, min(330 * u, cardW * 0.3)))
+    let cell = (cardW - 2 * padX - labelW - sumW) / 9
     let x0 = left + padX
     func centre(_ column: Int) -> CGFloat { x0 + labelW + (CGFloat(column) + 0.5) * cell }
     let sumX = x0 + labelW + 9 * cell + sumW / 2
@@ -460,12 +497,12 @@ func paintRoundCard(_ card: RoundCard, into ctx: CGContext, width W: CGFloat, he
         }
         y += rowH
         // Each player.
-        for player in players {
+        for (who, player) in players.enumerated() {
             mid = y + rowH / 2
             p.box(CGRect(x: x0, y: y, width: cardW - 2 * padX, height: 1.5 * u), white, alpha: 0.10)
-            let dot = min(10 * u, rowH * 0.17)
+            let dot = gridDot
             p.dot(x: x0 + 16 * u + dot, y: mid, radius: dot, tracerColours[min(max(player.colour, 0), tracerColours.count - 1)])
-            p.text(Line(String(player.name.uppercased().prefix(3)), size: size, weight: 0.56, colour: white, tracking: 0.02), x: x0 + 16 * u + 2 * dot + 12 * u, midY: mid)
+            p.text(Line(gridNames[who], size: size, weight: 0.56, colour: white, tracking: 0.02, fit: labelW - nameInset - 10 * u), x: x0 + nameInset, midY: mid)
             var sum = 0, scored = 0
             for (i, hole) in nine.enumerated() {
                 guard let taken = player.strokes[hole.number] else {
@@ -495,11 +532,14 @@ func paintRoundCard(_ card: RoundCard, into ctx: CGContext, width W: CGFloat, he
                 gross += taken
                 if let par = hole.par { toPar += taken - par; counted = true }
             }
-            let name = Line(String(player.name.uppercased().prefix(3)), size: big * 0.8, weight: 0.56, colour: white, tracking: 0.02)
             let total = Line(gross > 0 ? "\(gross)" : "\u{2013}", size: big, weight: 0.56, colour: white)
             let score = Line(counted ? scoreLabel(toPar) : "", size: big, weight: 0.56, colour: lime)
             let dot = big * 0.22, space = big * 0.38
-            let width = 2 * dot + space * 0.7 + name.width + space + total.width + (counted ? space + score.width : 0)
+            let rest = 2 * dot + space * 0.7 + space + total.width + (counted ? space + score.width : 0)
+            // The full name while it fits its share of the strip, initials when it does not.
+            var name = Line(gridNames[i], size: big * 0.8, weight: 0.56, colour: white, tracking: 0.02)
+            if rest + name.width > slot - 24 * u { name = Line(shortName(gridNames[i]), size: big * 0.8, weight: 0.56, colour: white, tracking: 0.02) }
+            let width = rest + name.width
             var x = x0 + (CGFloat(i) + 0.5) * slot - width / 2
             p.dot(x: x + dot, y: mid, radius: dot, tracerColours[min(max(player.colour, 0), tracerColours.count - 1)])
             x += 2 * dot + space * 0.7
