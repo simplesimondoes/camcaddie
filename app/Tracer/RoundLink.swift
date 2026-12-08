@@ -62,6 +62,19 @@ struct SonnaRound: Codable, Equatable {
     /// Holes given up on: played, but with no number to count.
     var noReturn: [Int]
     var fetched: Date
+    /// The others in this player's group. Missing in a round saved before groups could be filmed.
+    var mates: [Mate]?
+
+    /// Another player in the group, as far as a video needs them.
+    struct Mate: Codable, Equatable {
+        var id: String
+        var name: String
+        var strokes: [Int: Int]
+
+        var initials: String {
+            String(name.split(separator: " ").prefix(2).compactMap(\.first)).uppercased()
+        }
+    }
 
     /// The holes in the order this player meets them, which starts on the tenth in a shotgun start.
     var order: [Hole] {
@@ -77,7 +90,10 @@ struct SonnaRound: Codable, Equatable {
     var holesPlayed: Int { holes.filter { isPlayed($0.number) }.count }
 
     /// Strokes against par over the holes scored so far.
-    var scoreToPar: Int {
+    var scoreToPar: Int { scoreToPar(strokes) }
+
+    /// The same sum for anyone's strokes on this card.
+    func scoreToPar(_ strokes: [Int: Int]) -> Int {
         holes.reduce(0) { sum, hole in
             guard let taken = strokes[hole.number], let par = hole.par else { return sum }
             return sum + taken - par
@@ -176,19 +192,30 @@ struct RoundClient {
             guard let me, let holes else { return nil }
             let player = players?.first { $0.id == me.player_id }
             let mine = (scores ?? []).filter { $0.player_id == me.player_id }
-            var strokes: [Int: Int] = [:]
-            for score in mine where score.is_no_return != true {
-                if let taken = score.gross_score, taken > 0 { strokes[score.hole_number] = taken }
+            func taken(by id: String) -> [Int: Int] {
+                var strokes: [Int: Int] = [:]
+                for score in scores ?? [] where score.player_id == id && score.is_no_return != true {
+                    if let taken = score.gross_score, taken > 0 { strokes[score.hole_number] = taken }
+                }
+                return strokes
             }
+            func name(_ player: Player?) -> String {
+                [player?.first_name, player?.last_name].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+            }
+            let strokes = taken(by: me.player_id)
+            let mates = (players ?? []).filter { $0.id != me.player_id }.map {
+                SonnaRound.Mate(id: $0.id, name: name($0), strokes: taken(by: $0.id))
+            }.filter { !$0.name.isEmpty }
             return SonnaRound(
                 event: event?.name ?? "",
                 course: course_name ?? "",
-                player: [player?.first_name, player?.last_name].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " "),
+                player: name(player),
                 startingHole: player?.starting_hole ?? 1,
                 holes: holes.map { SonnaRound.Hole(number: $0.hole_number, par: $0.par.flatMap { $0 > 0 ? $0 : nil }, metres: $0.length_m.flatMap { $0 > 0 ? $0 : nil }) },
                 strokes: strokes,
                 noReturn: mine.filter { $0.is_no_return == true }.map(\.hole_number),
-                fetched: Date())
+                fetched: Date(),
+                mates: mates)
         }
     }
 }

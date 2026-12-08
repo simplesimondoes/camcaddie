@@ -45,7 +45,7 @@ struct RecordView: View {
                 .disabled(camera.state == .recording || camera.state == .finishing)
                 .opacity(camera.state == .recording ? 0 : 1)
                 Spacer()
-                if camera.state == .recording, let start = camera.startedAt {
+                if camera.state == .recording, camera.turn == 0, let start = camera.startedAt {
                     TimelineView(.periodic(from: start, by: 0.5)) { context in
                         Text(Self.clock(context.date.timeIntervalSince(start)))
                             .font(.system(size: 15, weight: .bold).monospacedDigit())
@@ -61,12 +61,9 @@ struct RecordView: View {
 
             Spacer()
 
-            Text(hint)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 14).padding(.vertical, 8)
-                .background(.black.opacity(0.45), in: Capsule())
+            if camera.turn == 0 {
+                hintLabel
+            }
 
             Button {
                 if camera.state == .recording {
@@ -92,6 +89,39 @@ struct RecordView: View {
             .padding(.top, 12)
             .padding(.bottom, 20)
         }
+        .overlay(alignment: camera.turn > 0 ? .leading : .trailing) {
+            // Held on its side: the screen stays as it is, so the writing is turned to read
+            // the right way up, along what is now the bottom edge of the picture.
+            if camera.turn != 0 {
+                HStack(spacing: 10) {
+                    if camera.state == .recording, let start = camera.startedAt {
+                        TimelineView(.periodic(from: start, by: 0.5)) { context in
+                            Text(Self.clock(context.date.timeIntervalSince(start)))
+                                .font(.system(size: 15, weight: .bold).monospacedDigit())
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 12).padding(.vertical, 6)
+                                .background(Color.red, in: Capsule())
+                        }
+                    }
+                    hintLabel
+                }
+                .fixedSize()
+                .rotationEffect(.degrees(camera.turn))
+                .frame(width: 44, height: 420)
+                .padding(.horizontal, 14)
+                .allowsHitTesting(false)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: camera.turn)
+    }
+
+    private var hintLabel: some View {
+        Text(hint)
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(.white)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(.black.opacity(0.45), in: Capsule())
     }
 
     private var hint: String {

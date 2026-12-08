@@ -20,8 +20,12 @@ final class CameraController: NSObject, AVCaptureFileOutputRecordingDelegate {
     var startedAt: Date?
     /// Current tilt of the lens above the horizon, degrees. Shown so the phone can be set level.
     var pitchDegrees = 0.0
-    /// Sideways lean of the phone, degrees. The tracer assumes a level horizon.
+    /// Sideways lean of the phone away from upright or from lying on its side, degrees.
+    /// The tracer assumes a level horizon.
     var rollDegrees = 0.0
+    /// How far to turn writing on the screen so it reads the right way up: 0 with the phone
+    /// upright, 90 or -90 with it on its side. The screen itself does not turn.
+    var turn = 0.0
 
     @ObservationIgnored nonisolated(unsafe) let session = AVCaptureSession()
     @ObservationIgnored private nonisolated(unsafe) let output = AVCaptureMovieFileOutput()
@@ -30,6 +34,8 @@ final class CameraController: NSObject, AVCaptureFileOutputRecordingDelegate {
     @ObservationIgnored private var focalPixels = 0.0
     @ObservationIgnored private var pitchSamples: [Double] = []
     @ObservationIgnored private var onFinish: ((URL, KnownCamera) -> Void)?
+    /// Works out which way up the recording should be from how the phone is held.
+    @ObservationIgnored private var rotation: AVCaptureDevice.RotationCoordinator?
 
     func start() async {
         guard await AVCaptureDevice.requestAccess(for: .video) else {
@@ -49,6 +55,7 @@ final class CameraController: NSObject, AVCaptureFileOutputRecordingDelegate {
         }
         guard let focal else { state = .unavailable("The camera could not be started."); return }
         focalPixels = focal
+        rotation = AVCaptureDevice.RotationCoordinator(device: camera, previewLayer: nil)
         startMotion()
         state = .ready
     }
@@ -86,7 +93,8 @@ final class CameraController: NSObject, AVCaptureFileOutputRecordingDelegate {
             camera.unlockForConfiguration()
         }
         if let connection = output.connection(with: .video) {
-            // Portrait clip; stabilisation off, because it crops the picture by an amount we cannot read back.
+            // Upright to begin with, and set again from how the phone is held when recording starts.
+            // Stabilisation off, because it crops the picture by an amount we cannot read back.
             if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
             if connection.isVideoStabilizationSupported { connection.preferredVideoStabilizationMode = .off }
         }
@@ -108,7 +116,12 @@ final class CameraController: NSObject, AVCaptureFileOutputRecordingDelegate {
                 guard let self else { return }
                 // The back camera looks along the phone's -z axis; gravity's z part is how far that points up.
                 self.pitchDegrees = asin(max(-1, min(1, g.z))) * 180 / .pi
-                self.rollDegrees = atan2(g.x, -g.y) * 180 / .pi
+                // Lean is measured from the nearest of upright and on its side, so a phone held wide can be levelled too.
+                let lean = atan2(g.x, -g.y) * 180 / .pi
+                self.rollDegrees = lean - (lean / 90).rounded() * 90
+                // Clearly on its side before the writing turns, and clearly upright before it turns back.
+                if abs(g.x) > 0.75, abs(g.y) < 0.5 { self.turn = g.x < 0 ? 90 : -90 }
+                else if g.y < -0.75, abs(g.x) < 0.5 { self.turn = 0 }
                 if self.state == .recording { self.pitchSamples.append(self.pitchDegrees) }
             }
         }
@@ -119,6 +132,11 @@ final class CameraController: NSObject, AVCaptureFileOutputRecordingDelegate {
         self.onFinish = onFinish
         pitchSamples = []
         let url = TraceModel.clipsFolder().appendingPathComponent(UUID().uuidString + ".mov")
+        // A phone held on its side records a wide clip, the right way up.
+        if let angle = rotation?.videoRotationAngleForHorizonLevelCapture, let connection = output.connection(with: .video),
+           connection.isVideoRotationAngleSupported(angle) {
+            connection.videoRotationAngle = angle
+        }
         output.startRecording(to: url, recordingDelegate: self)
         startedAt = Date()
         state = .recording

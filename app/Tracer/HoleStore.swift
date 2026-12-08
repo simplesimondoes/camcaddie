@@ -14,6 +14,8 @@ struct KeptShot: Codable, Identifiable {
     /// The part of the kept clip that goes into the video, in seconds. Missing in holes saved before trimming existed.
     var start: Double?
     var end: Double?
+    /// Who hit it: a partner's id, or nil for the phone's owner.
+    var player: UUID?
 
     var range: ClosedRange<Double> {
         let whole = shotRange(analysis)
@@ -50,7 +52,13 @@ final class HoleStore {
         }
     }
 
-    var nextShot: Int { (shots.last?.shot ?? 0) + 1 }
+    /// The number of the next shot `player` hits on this hole. Each player counts their own.
+    func nextShot(for player: UUID?) -> Int { strokes(for: player) + 1 }
+
+    /// How many shots `player` has on this hole so far, going by the last one filmed.
+    func strokes(for player: UUID?) -> Int { shots.last { $0.player == player }?.shot ?? 0 }
+
+    func has(_ player: UUID) -> Bool { shots.contains { $0.player == player } }
 
     /// Seconds kept either side of the shot, so the trim can still be widened a little later.
     private static let margin = 2.0
@@ -80,9 +88,9 @@ final class HoleStore {
             try FileManager.default.moveItem(at: analysis.input, to: clip)
             kept.input = clip
         }
-        let number = details.overlay.shot ?? nextShot
+        let number = details.overlay.shot ?? nextShot(for: details.playing)
         shots.append(KeptShot(file: name, analysis: kept, shot: number, club: details.overlay.club, toPin: details.overlay.toPin,
-                              start: shown.lowerBound, end: shown.upperBound))
+                              start: shown.lowerBound, end: shown.upperBound, player: details.partner(details.playing)?.id))
         save()
         // Ready for the next one: the number moves on, the distance no longer applies.
         details.overlay.shot = number + 1
@@ -97,16 +105,23 @@ final class HoleStore {
         save()
     }
 
-    /// Puts shots in a different order. The shot numbers stay where they were, so the
-    /// clip moved to the top becomes the first shot; club and distance travel with the clip.
+    /// Puts shots in a different order. Each player's shot numbers stay where they were, so
+    /// a player's clip moved above their others becomes their first shot; club and distance
+    /// travel with the clip.
     func move(from source: IndexSet, to destination: Int) {
-        let numbers = shots.map(\.shot)
+        var numbers: [UUID?: [Int]] = [:]
+        for shot in shots { numbers[shot.player, default: []].append(shot.shot) }
         var order = shots
         let moving = source.map { order[$0] }
         let before = source.filter { $0 < destination }.count
         for index in source.sorted(by: >) { order.remove(at: index) }
         order.insert(contentsOf: moving, at: destination - before)
-        for index in order.indices { order[index].shot = numbers[index] }
+        var used: [UUID?: Int] = [:]
+        for index in order.indices {
+            let who = order[index].player, nth = used[who, default: 0]
+            if let number = numbers[who]?[nth] { order[index].shot = number }
+            used[who] = nth + 1
+        }
         shots = order
         save()
     }
@@ -123,14 +138,15 @@ final class HoleStore {
         save()
     }
 
-    /// The shots as the film maker wants them, each with the hole's details and its own shot card.
-    func filmShots(details: ShotOverlay) -> [FilmShot] {
+    /// The shots as the film maker wants them, each with the hole's details, its own
+    /// shot card, and the name, score and line colour of whoever hit it.
+    func filmShots(details: ShotDetails) -> [FilmShot] {
         shots.map { kept in
-            var overlay = details
+            var overlay = details.overlay(for: kept.player)
             overlay.shot = kept.shot
             overlay.club = kept.club
             overlay.toPin = kept.toPin
-            return FilmShot(analysis: kept.analysis, range: kept.range, overlay: overlay)
+            return FilmShot(analysis: kept.analysis, range: kept.range, overlay: overlay, colour: details.colour(kept.player))
         }
     }
 

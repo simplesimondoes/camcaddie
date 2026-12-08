@@ -14,6 +14,9 @@ final class ReplayPlayer {
     private(set) var duration: Double?
     var isPlaying = true
     @ObservationIgnored private var observer: Any?
+    @ObservationIgnored private var failure: Any?
+    /// Set once the colour conversion has failed for this clip, so it is not tried again.
+    @ObservationIgnored private var plain = false
     @ObservationIgnored private var previewing = false
     @ObservationIgnored private var seeking = false
     @ObservationIgnored private var wanted: Double?
@@ -35,7 +38,17 @@ final class ReplayPlayer {
             composition.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
             composition.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
             composition.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
-            item.videoComposition = composition
+            if !plain { item.videoComposition = composition }
+        }
+        // If that conversion cannot be done for a clip, the player stops with no
+        // picture. Playing the clip as it is beats showing nothing.
+        failure = NotificationCenter.default.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let item = self.player.currentItem, item.videoComposition != nil else { return }
+                item.videoComposition = nil
+                self.plain = true
+                self.restart()
+            }
         }
         observer = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 20), queue: .main) { [weak self] time in
             MainActor.assumeIsolated {
@@ -94,6 +107,8 @@ final class ReplayPlayer {
         player.pause()
         if let observer { player.removeTimeObserver(observer) }
         observer = nil
+        if let failure { NotificationCenter.default.removeObserver(failure) }
+        failure = nil
     }
 }
 
@@ -121,6 +136,8 @@ struct PlayerLayerView: UIViewRepresentable {
 struct TracerOverlay: View {
     let analysis: TraceAnalysis
     let player: AVPlayer
+    /// Which of the line colours to draw in.
+    var colour = 0
 
     var body: some View {
         TimelineView(.animation) { _ in
@@ -132,7 +149,7 @@ struct TracerOverlay: View {
                 path.move(to: CGPoint(x: points[0].x * k, y: points[0].y * k))
                 for p in points.dropFirst() { path.addLine(to: CGPoint(x: p.x * k, y: p.y * k)) }
                 let unit = CGFloat(min(analysis.width, analysis.height)) / 1080 * k
-                for stroke in tracerStrokes {
+                for stroke in tracerStrokes(colour: colour) {
                     context.stroke(path, with: .color(Color(red: stroke.red, green: stroke.green, blue: stroke.blue).opacity(stroke.alpha)),
                                    style: StrokeStyle(lineWidth: stroke.width * unit, lineCap: .round, lineJoin: .round))
                 }
@@ -179,7 +196,7 @@ struct ResultView: View {
             ZStack {
                 if let replay {
                     PlayerLayerView(player: replay.player)
-                    TracerOverlay(analysis: analysis, player: replay.player)
+                    TracerOverlay(analysis: analysis, player: replay.player, colour: details.colour(details.playing))
                     if let overlayPicture {
                         Image(decorative: overlayPicture, scale: 1).resizable().allowsHitTesting(false)
                     }
@@ -207,6 +224,11 @@ struct ResultView: View {
                     .padding(.top, 10)
                     .disabled(exporting || adding)
             }
+            if details.isGroup {
+                PlayerChips(details: details, hole: hole)
+                    .disabled(exporting || adding)
+                    .padding(.top, 10)
+            }
 
             VStack(spacing: 0) {
                 Rectangle().fill(Sonna.line).frame(height: 1)
@@ -227,7 +249,7 @@ struct ResultView: View {
                     if adding {
                         HStack(spacing: 8) { ProgressView().tint(Sonna.signalInk); Text("Adding") }
                     } else {
-                        Text(hole.shots.isEmpty ? "Add to hole video" : "Add as shot \(details.overlay.shot ?? hole.nextShot)")
+                        Text(addLabel)
                     }
                 }
                 .buttonStyle(SonnaButtonStyle(variant: .signal))
@@ -252,7 +274,7 @@ struct ResultView: View {
         .onAppear {
             if replay == nil { replay = ReplayPlayer(analysis: analysis) }
             // On a hole in progress the next shot number is already known.
-            if !hole.shots.isEmpty { details.overlay.shot = hole.nextShot }
+            if !hole.shots.isEmpty { details.overlay.shot = hole.nextShot(for: details.playing) }
         }
         .onDisappear { replay?.stop() }
         .sheet(item: $shared) { clip in ActivityView(url: clip.url) }
@@ -262,7 +284,7 @@ struct ResultView: View {
             if wantsMark { wantsMark = false; mark() }
         }) { tracerDetails.presentationDetents([.height(400)]) }
         .alert("The clip could not be added", isPresented: $keepFailed) { Button("OK", role: .cancel) {} }
-        .onChange(of: details.overlay, initial: true) { _, overlay in
+        .onChange(of: details.overlay(for: details.playing), initial: true) { _, overlay in
             // Drawn by the same code as the exported clip, at about screen size.
             let k = max(1, analysis.width / 1080)
             overlayPicture = overlayImage(overlay, width: analysis.width / k, height: analysis.height / k)
@@ -300,11 +322,17 @@ struct ResultView: View {
         .background(Sonna.paper.ignoresSafeArea())
     }
 
+    private var addLabel: String {
+        let number = details.overlay.shot ?? hole.nextShot(for: details.playing)
+        if details.isGroup { return "Add \(details.label(details.playing)), shot \(number)" }
+        return hole.shots.isEmpty ? "Add to hole video" : "Add as shot \(number)"
+    }
+
     /// Puts this shot, as trimmed, into the hole video and goes back to the hole.
     private func keep() {
         guard let replay else { return }
         replay.stop()
-        if details.overlay.shot == nil { details.overlay.shot = hole.nextShot }
+        if details.overlay.shot == nil { details.overlay.shot = hole.nextShot(for: details.playing) }
         adding = true
         Task {
             do {
@@ -321,12 +349,13 @@ struct ResultView: View {
     private func export() {
         guard let replay else { return }
         exporting = true
-        let analysis = analysis, range = replay.range, overlay = details.overlay
+        let analysis = analysis, range = replay.range
+        let overlay = details.overlay(for: details.playing), colour = details.colour(details.playing)
         Task {
             let url = TraceModel.exportURL("traced-shot")
             do {
                 try await Task.detached(priority: .userInitiated) {
-                    try await exportClip(analysis, to: url, range: range, overlay: overlay)
+                    try await exportClip(analysis, to: url, range: range, overlay: overlay, colour: colour)
                 }.value
                 shared = SharedClip(url: url)
             } catch {

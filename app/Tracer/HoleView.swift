@@ -13,6 +13,7 @@ struct HoleView<Sources: View>: View {
     @ViewBuilder let sources: () -> Sources
     @State private var editing = false
     @State private var finishing = false
+    @State private var choosing = false
     @State private var trimming: KeptShot?
 
     private var title: String {
@@ -57,6 +58,11 @@ struct HoleView<Sources: View>: View {
                 }
                 .buttonStyle(.plain)
                 .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Sonna.paper)
+                Button { choosing = true } label: {
+                    SonnaRow(label: "Players", value: details.isGroup ? details.everyone.map(details.label).joined(separator: ", ") : "Just you", opens: true)
+                }
+                .buttonStyle(.plain)
+                .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Sonna.paper)
                 if hole.shots.count > 1 {
                     Text("Hold a shot and drag it to change the order.")
                         .font(.system(size: 13, weight: .medium))
@@ -71,6 +77,10 @@ struct HoleView<Sources: View>: View {
             .scrollBounceBehavior(.basedOnSize)
             .padding(.top, 22)
 
+            if details.isGroup {
+                PlayerChips(details: details, hole: hole)
+                    .padding(.bottom, 8)
+            }
             sources()
             if !hole.shots.isEmpty {
                 Button { finishing = true } label: {
@@ -83,11 +93,12 @@ struct HoleView<Sources: View>: View {
         .padding(.horizontal, 20)
         .padding(.bottom, 12)
         .sheet(isPresented: $editing) { DetailsView(details: details, round: rounds.round) }
+        .sheet(isPresented: $choosing) { PlayersView(details: details, hole: hole, round: rounds.round) }
         .sheet(isPresented: $finishing) {
             FinishHoleView(hole: hole, details: details, rounds: rounds) { finishing = false }
         }
         .sheet(item: $trimming) { shot in
-            TrimShotView(shot: shot) { range in
+            TrimShotView(shot: shot, colour: details.colour(shot.player)) { range in
                 hole.trim(shot, to: range)
                 trimming = nil
             } cancel: {
@@ -101,7 +112,7 @@ struct HoleView<Sources: View>: View {
             HStack(spacing: 0) {
                 Button { trimming = shot } label: {
                     HStack(spacing: 14) {
-                        ShotThumbnail(shot: shot)
+                        ShotThumbnail(shot: shot, colour: details.colour(shot.player))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(shot.club.isEmpty ? "Shot \(shot.shot)" : shot.club)
                                 .font(.system(size: 15, weight: .bold))
@@ -122,7 +133,7 @@ struct HoleView<Sources: View>: View {
                 .accessibilityLabel("Trim shot \(shot.shot)")
                 Button {
                     hole.remove(shot)
-                    details.overlay.shot = hole.nextShot
+                    details.overlay.shot = hole.nextShot(for: details.playing)
                 } label: {
                     Image(systemName: "trash")
                         .font(.system(size: 15, weight: .semibold))
@@ -139,6 +150,7 @@ struct HoleView<Sources: View>: View {
 
     private func caption(_ shot: KeptShot) -> String {
         var parts = [String(format: "%.1f s", shot.seconds)]
+        if details.isGroup { parts.insert(details.label(shot.player) + (shot.club.isEmpty ? "" : ", shot \(shot.shot)"), at: 0) }
         if let pin = shot.toPin { parts.append("\(pin) \(details.overlay.unit) to pin") }
         if !shot.analysis.fullFlight { parts.append("line to last sighting") }
         return parts.joined(separator: " \u{00B7} ")
@@ -149,6 +161,8 @@ struct HoleView<Sources: View>: View {
 /// so shots can be told apart at a glance.
 struct ShotThumbnail: View {
     let shot: KeptShot
+    /// Which line colour: the player's.
+    var colour = 0
     @State private var picture: CGImage?
 
     private let box = CGSize(width: 44, height: 58)
@@ -171,13 +185,13 @@ struct ShotThumbnail: View {
                 var path = Path()
                 path.move(to: CGPoint(x: points[0].x * k + dx, y: points[0].y * k + dy))
                 for p in points.dropFirst() { path.addLine(to: CGPoint(x: p.x * k + dx, y: p.y * k + dy)) }
-                context.stroke(path, with: .color(Color(hex: 0xCCFA3D)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                context.stroke(path, with: .color(Players.tint(colour)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
             }
             Text("\(shot.shot)")
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(Sonna.signalInk)
                 .frame(width: 18, height: 18)
-                .background(Sonna.signal, in: Circle())
+                .background(Players.tint(colour), in: Circle())
                 .padding(3)
         }
         .frame(width: box.width, height: box.height)
@@ -206,40 +220,53 @@ struct FinishHoleView: View {
     @Bindable var details: ShotDetails
     let rounds: RoundStore
     let close: () -> Void
-    @State private var strokes = 0
+    /// What each player took, the owner under nil.
+    @State private var strokes: [UUID?: Int] = [:]
     @State private var progress: Double?
     @State private var made: URL?
     @State private var shared: SharedClip?
     @State private var failed = false
 
-    private var card: FilmEndCard { details.overlay.endCard(strokes: strokes) }
+    private var card: FilmEndCard { details.endCard(strokes: strokes) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Finish the hole").sonnaLabel()
                 .padding(.top, 28)
-            Text("How many shots\ndid it take?").sonnaDisplay()
-                .padding(.top, 10)
-
-            HStack(spacing: 0) {
-                step("minus", by: -1)
-                Spacer()
-                VStack(spacing: 4) {
-                    Text("\(strokes)")
-                        .font(.system(size: 72, weight: .heavy)).monospacedDigit()
-                        .foregroundStyle(Sonna.ink)
-                        .contentTransition(.numericText())
-                    Text(details.overlay.par == nil ? "Set the par to name the score" : card.title)
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(details.overlay.par == nil ? Sonna.inkMute : Sonna.ink)
-                    if !card.total.isEmpty {
-                        Text(card.total).sonnaLabel()
+            if details.isGroup {
+                Text("What did\neveryone take?").sonnaDisplay()
+                    .padding(.top, 10)
+                VStack(spacing: 0) {
+                    Rectangle().fill(Sonna.line).frame(height: 1)
+                    ForEach(Array(details.everyone.enumerated()), id: \.offset) { index, id in
+                        player(id, row: card.rows.indices.contains(index) ? card.rows[index] : nil)
                     }
                 }
-                Spacer()
-                step("plus", by: 1)
+                .padding(.top, 22)
+            } else {
+                Text("How many shots\ndid it take?").sonnaDisplay()
+                    .padding(.top, 10)
+
+                HStack(spacing: 0) {
+                    step("minus", by: -1, for: nil)
+                    Spacer()
+                    VStack(spacing: 4) {
+                        Text("\(strokes[nil] ?? 1)")
+                            .font(.system(size: 72, weight: .heavy)).monospacedDigit()
+                            .foregroundStyle(Sonna.ink)
+                            .contentTransition(.numericText())
+                        Text(details.overlay.par == nil ? "Set the par to name the score" : card.title)
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(details.overlay.par == nil ? Sonna.inkMute : Sonna.ink)
+                        if !card.total.isEmpty {
+                            Text(card.total).sonnaLabel()
+                        }
+                    }
+                    Spacer()
+                    step("plus", by: 1, for: nil)
+                }
+                .padding(.top, 28)
             }
-            .padding(.top, 28)
 
             HStack(spacing: 16) {
                 Text("Par").font(.system(size: 15, weight: .medium)).foregroundStyle(Sonna.inkMute)
@@ -277,19 +304,20 @@ struct FinishHoleView: View {
                 .buttonStyle(SonnaButtonStyle())
                 Button {
                     let played = details.overlay.hole
-                    var next = details.overlay.advanced(strokes: strokes)
+                    details.advance(strokes: strokes)
                     if let round = rounds.round {
                         // The linked round knows which hole follows, and its par and length.
+                        var next = details.overlay
                         if let played, let following = round.hole(after: played) { next.hole = following }
                         next.take(round, .card, midHole: false)
+                        details.overlay = next
                     }
-                    details.overlay = next
                     hole.clear()
                     close()
                     if rounds.isLinked {
                         // The hole may already be scored in Sonna Golf, whose figures then count.
                         Task {
-                            if let fresh = await rounds.refresh() { details.overlay.take(fresh, .refreshed, midHole: !hole.shots.isEmpty) }
+                            if let fresh = await rounds.refresh() { details.take(fresh, .refreshed, midHole: !hole.shots.isEmpty) }
                         }
                     }
                 } label: {
@@ -306,29 +334,68 @@ struct FinishHoleView: View {
         .padding(.bottom, 12)
         .background(Sonna.paper.ignoresSafeArea())
         .interactiveDismissDisabled(progress != nil)
-        .onAppear { if strokes == 0 { strokes = max(1, hole.shots.last?.shot ?? hole.shots.count) } }
+        .onAppear {
+            guard strokes.isEmpty else { return }
+            // Start from the shots filmed. Someone with none on film most likely made par.
+            for id in details.everyone {
+                let filmed = hole.strokes(for: id)
+                strokes[id] = filmed > 0 ? filmed : details.overlay.par ?? 1
+            }
+        }
         .sheet(item: $shared) { clip in ActivityView(url: clip.url) }
         .alert("The video could not be made", isPresented: $failed) { Button("OK", role: .cancel) {} }
     }
 
-    private func step(_ symbol: String, by change: Int) -> some View {
+    private func step(_ symbol: String, by change: Int, for id: UUID?, size: CGFloat = 64) -> some View {
         Button {
-            withAnimation(.snappy) { strokes = min(20, max(1, strokes + change)) }
+            withAnimation(.snappy) { strokes[id] = min(20, max(1, (strokes[id] ?? 1) + change)) }
             made = nil
         } label: {
             Image(systemName: symbol)
-                .font(.system(size: 20, weight: .bold))
+                .font(.system(size: size > 50 ? 20 : 14, weight: .bold))
                 .foregroundStyle(Sonna.ink)
-                .frame(width: 64, height: 64)
+                .frame(width: size, height: size)
                 .background(Sonna.paperSoft, in: Circle())
+                .frame(minWidth: 44, minHeight: 44)
         }
+        .buttonStyle(.plain)
         .disabled(progress != nil)
         .accessibilityLabel(change > 0 ? "One more shot" : "One shot fewer")
     }
 
+    /// One player's line when a group finishes a hole: who, what it was called, and the count to change.
+    private func player(_ id: UUID?, row: FilmEndCard.Row?) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Circle().fill(Players.tint(details.colour(id))).frame(width: 12, height: 12)
+                    .overlay(Circle().stroke(Sonna.ink.opacity(0.15), lineWidth: 1))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(details.label(id))
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(Sonna.ink)
+                    if let row {
+                        Text(row.total.isEmpty ? row.result : "\(row.result) \u{00B7} \(row.total)")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(Sonna.inkMute)
+                    }
+                }
+                Spacer()
+                step("minus", by: -1, for: id, size: 38)
+                Text("\(strokes[id] ?? 1)")
+                    .font(.system(size: 28, weight: .heavy)).monospacedDigit()
+                    .foregroundStyle(Sonna.ink)
+                    .contentTransition(.numericText())
+                    .frame(minWidth: 36)
+                step("plus", by: 1, for: id, size: 38)
+            }
+            .frame(minHeight: 66)
+            Rectangle().fill(Sonna.line).frame(height: 1)
+        }
+    }
+
     private func make() {
         progress = 0
-        let shots = hole.filmShots(details: details.overlay), card = card
+        let shots = hole.filmShots(details: details), card = card
         let url = TraceModel.exportURL("hole-video")
         Task {
             do {
@@ -350,6 +417,8 @@ struct FinishHoleView: View {
 /// Changes which part of a shot already in the hole goes into the video.
 struct TrimShotView: View {
     let shot: KeptShot
+    /// Which line colour: the player's.
+    var colour = 0
     let done: (ClosedRange<Double>) -> Void
     let cancel: () -> Void
     @State private var replay: ReplayPlayer?
@@ -369,7 +438,7 @@ struct TrimShotView: View {
             ZStack {
                 if let replay {
                     PlayerLayerView(player: replay.player)
-                    TracerOverlay(analysis: shot.analysis, player: replay.player)
+                    TracerOverlay(analysis: shot.analysis, player: replay.player, colour: colour)
                     if !replay.isPlaying {
                         Image(systemName: "play.fill")
                             .font(.system(size: 28, weight: .bold))

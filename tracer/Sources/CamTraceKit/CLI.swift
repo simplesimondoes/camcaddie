@@ -432,9 +432,9 @@ public func camtraceMain(_ arguments: [String]) async -> Int32 {
                              from: opt("--from").flatMap(Double.init), length: opt("--length").flatMap(Double.init), overlay: try overlayOption())
         case "film":
             // camtrace film <film.json> --out film.mp4
-            // film.json: {"shots": [{"clip": path, "analysis": path, "from": s, "length": s, "overlay": {...}}], "endCard": {...}}
+            // film.json: {"shots": [{"clip": path, "analysis": path, "from": s, "length": s, "overlay": {...}, "colour": 0...3}], "endCard": {...}}
             struct Spec: Decodable {
-                struct Shot: Decodable { var clip: String; var analysis: String; var from: Double?; var length: Double?; var overlay: ShotOverlay? }
+                struct Shot: Decodable { var clip: String; var analysis: String; var from: Double?; var length: Double?; var overlay: ShotOverlay?; var colour: Int? }
                 var shots: [Shot]
                 var endCard: FilmEndCard?
             }
@@ -445,7 +445,7 @@ public func camtraceMain(_ arguments: [String]) async -> Int32 {
                 let t = traceAnalysis(a, input: URL(fileURLWithPath: s.clip), cameraKnown: false)
                 let whole = shotRange(t)
                 let start = s.from ?? whole.lowerBound
-                shots.append(FilmShot(analysis: t, range: start...(s.length.map { start + $0 } ?? whole.upperBound), overlay: s.overlay))
+                shots.append(FilmShot(analysis: t, range: start...(s.length.map { start + $0 } ?? whole.upperBound), overlay: s.overlay, colour: s.colour ?? 0))
             }
             try await exportFilm(shots, endCard: spec.endCard, to: URL(fileURLWithPath: opt("--out") ?? "film.mp4"))
         case "trim":
@@ -562,7 +562,8 @@ func traceAnalysis(_ a: Analysis, input: URL, cameraKnown: Bool) -> TraceAnalysi
 /// Writes the clip with the tracer burned in, original sound kept.
 /// With `range`, only that part of the clip (start and end, in clip seconds) is written.
 /// With `overlay`, the hole bar, score and shot card are drawn over it.
-public func exportClip(_ analysis: TraceAnalysis, to output: URL, range: ClosedRange<Double>? = nil, overlay: ShotOverlay? = nil) async throws {
+/// `colour` picks the line colour from `tracerColours`.
+public func exportClip(_ analysis: TraceAnalysis, to output: URL, range: ClosedRange<Double>? = nil, overlay: ShotOverlay? = nil, colour: Int = 0) async throws {
     try await render(input: analysis.input, output: output, flight: analysis.flight, debugPoints: [], poster: nil,
-                     from: range?.lowerBound, length: range.map { $0.upperBound - $0.lowerBound }, overlay: overlay)
+                     from: range?.lowerBound, length: range.map { $0.upperBound - $0.lowerBound }, overlay: overlay, colour: colour)
 }

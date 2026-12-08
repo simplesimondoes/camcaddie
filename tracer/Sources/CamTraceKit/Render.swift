@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 /// the ball is at that instant, so the tracer follows the real ball; the original
 /// audio is copied across untouched.
 func render(input: URL, output: URL, flight: Flight, debugPoints: [TrackPoint], poster: URL?,
-            from: Double? = nil, length: Double? = nil, overlay: ShotOverlay? = nil) async throws {
+            from: Double? = nil, length: Double? = nil, overlay: ShotOverlay? = nil, colour: Int = 0) async throws {
     let src = try await VideoReader.open(input, audioPassthrough: true, from: from, length: length, maxShortSide: exportShortSide)
     let W = src.width, H = src.height
     let pieces = overlay.map { overlayPieces($0, width: W, height: H) } ?? []
@@ -59,7 +59,7 @@ func render(input: URL, output: URL, flight: Flight, debugPoints: [TrackPoint], 
                 ctx.saveGState()
                 ctx.translateBy(x: 0, y: CGFloat(H)); ctx.scaleBy(x: 1, y: -1)
                 ctx.scaleBy(x: shrink, y: shrink)
-                drawTracer(flight, tau: tau, scale: scale, into: ctx)
+                drawTracer(flight, tau: tau, scale: scale, colour: colour, into: ctx)
                 if !debugPoints.isEmpty {
                     ctx.setFillColor(red: 0.1, green: 1, blue: 0.3, alpha: 0.9)
                     for p in debugPoints where p.t <= fr.time {

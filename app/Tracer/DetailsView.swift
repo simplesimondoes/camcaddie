@@ -8,6 +8,7 @@ import SwiftUI
 @Observable
 final class ShotDetails {
     private static let key = "shotOverlay"
+    private static let partnersKey = "partners"
 
     var overlay: ShotOverlay {
         didSet {
@@ -15,6 +16,16 @@ final class ShotDetails {
             UserDefaults.standard.set(text, forKey: Self.key)
         }
     }
+
+    /// The other players in the video, if it is a group's. See `Players.swift`.
+    var partners: [Partner] {
+        didSet {
+            if let data = try? JSONEncoder().encode(partners) { UserDefaults.standard.set(data, forKey: Self.partnersKey) }
+        }
+    }
+
+    /// Who hits the next shot: a partner's id, or nil for the phone's owner.
+    var playing: UUID?
 
     init() {
         var saved = ShotOverlay()
@@ -26,6 +37,7 @@ final class ShotDetails {
         }
         saved.watermark = Brand.name
         overlay = saved
+        partners = UserDefaults.standard.data(forKey: Self.partnersKey).flatMap { try? JSONDecoder().decode([Partner].self, from: $0) } ?? []
     }
 
     /// One line for the result screen, such as "Hole 7 · Shot 2 · 8 iron".

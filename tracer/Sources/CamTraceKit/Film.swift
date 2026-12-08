@@ -8,9 +8,11 @@ public struct FilmShot: Sendable {
     /// Start and end within the clip, in seconds.
     public var range: ClosedRange<Double>
     public var overlay: ShotOverlay?
+    /// Which of `tracerColours` the line is drawn in.
+    public var colour: Int
 
-    public init(analysis: TraceAnalysis, range: ClosedRange<Double>, overlay: ShotOverlay? = nil) {
-        self.analysis = analysis; self.range = range; self.overlay = overlay
+    public init(analysis: TraceAnalysis, range: ClosedRange<Double>, overlay: ShotOverlay? = nil, colour: Int = 0) {
+        self.analysis = analysis; self.range = range; self.overlay = overlay; self.colour = colour
     }
 }
 
@@ -26,8 +28,36 @@ public struct FilmEndCard: Codable, Sendable, Equatable {
     public var total = ""
     public var watermark = ""
     public var seconds = 2.5
+    /// A group's results, one line each. When this is set the card shows these in
+    /// place of `title` and `detail`, with `total` as a small line underneath.
+    public var rows: [Row] = []
+
+    /// One player's hole on the end card.
+    public struct Row: Codable, Sendable, Equatable {
+        public var name: String
+        /// Such as "Bogey", or "5 shots" when the par is not known.
+        public var result: String
+        /// The running score after the hole, such as "+3". Empty for none.
+        public var total: String
+        public var colour: Int
+
+        public init(name: String, result: String, total: String = "", colour: Int = 0) {
+            self.name = name; self.result = result; self.total = total; self.colour = colour
+        }
+    }
 
     public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        heading = try c.decodeIfPresent(String.self, forKey: .heading) ?? ""
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        detail = try c.decodeIfPresent(String.self, forKey: .detail) ?? ""
+        total = try c.decodeIfPresent(String.self, forKey: .total) ?? ""
+        watermark = try c.decodeIfPresent(String.self, forKey: .watermark) ?? ""
+        seconds = try c.decodeIfPresent(Double.self, forKey: .seconds) ?? 2.5
+        rows = try c.decodeIfPresent([Row].self, forKey: .rows) ?? []
+    }
 }
 
 /// What a score on a hole is called: 4 on a par 4 is "Par", 5 is "Bogey".
@@ -69,7 +99,7 @@ public func trimClip(_ analysis: TraceAnalysis, keeping keep: ClosedRange<Double
 }
 
 /// Strokes the tracer for flight time `tau` into a context set up in clip pixels, top left origin.
-func drawTracer(_ flight: Flight, tau: Double, scale: Double, into ctx: CGContext) {
+func drawTracer(_ flight: Flight, tau: Double, scale: Double, colour: Int = 0, into ctx: CGContext) {
     guard tau > 0 else { return }
     let end = min(tau, flight.landing)
     let path = CGMutablePath()
@@ -78,7 +108,7 @@ func drawTracer(_ flight: Flight, tau: Double, scale: Double, into ctx: CGContex
     path.move(to: CGPoint(x: p0.x, y: p0.y))
     while u < end { u = min(end, u + 1.0 / 240); let p = flight.pos(u); path.addLine(to: CGPoint(x: p.x, y: p.y)) }
     ctx.setLineCap(.round); ctx.setLineJoin(.round)
-    for stroke in tracerStrokes {
+    for stroke in tracerStrokes(colour: colour) {
         ctx.addPath(path)
         ctx.setLineWidth(stroke.width * scale)
         ctx.setStrokeColor(red: stroke.red, green: stroke.green, blue: stroke.blue, alpha: stroke.alpha)
@@ -147,7 +177,7 @@ public func exportFilm(_ shots: [FilmShot], endCard: FilmEndCard? = nil, to outp
             for (i, shot) in shots.enumerated() {
                 let src = try await VideoReader.open(shot.analysis.input, from: starts[i], length: lengths[i], maxShortSide: exportShortSide)
                 let pieces = shot.overlay.map { overlayPieces($0, width: W, height: H) } ?? []
-                let flight = shot.analysis.flight
+                let flight = shot.analysis.flight, colour = shot.colour
                 let sw = src.width, sh = src.height
                 let same = sw == W && sh == H
                 let k = min(Double(W) / Double(sw), Double(H) / Double(sh))
@@ -184,7 +214,7 @@ public func exportFilm(_ shots: [FilmShot], endCard: FilmEndCard? = nil, to outp
                         ctx.translateBy(x: 0, y: CGFloat(H)); ctx.scaleBy(x: 1, y: -1)
                         if !same { ctx.translateBy(x: fit.minX, y: fit.minY); ctx.scaleBy(x: k, y: k) }
                         ctx.scaleBy(x: shrink, y: shrink)
-                        drawTracer(flight, tau: fr.time - flight.t0, scale: lineScale, into: ctx)
+                        drawTracer(flight, tau: fr.time - flight.t0, scale: lineScale, colour: colour, into: ctx)
                         ctx.restoreGState()
                         if keepClean {
                             if clean.count != dStride * H { clean = [UInt8](repeating: 0, count: dStride * H); cleanStride = dStride }

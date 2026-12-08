@@ -21,6 +21,12 @@ public struct ShotOverlay: Codable, Sendable, Equatable {
     public var club = ""
     public var toPin: Int?
     public var watermark = ""
+    /// Everyone in the group, in a fixed order, for a video with more than one player.
+    /// Empty for a player on their own. `initials` and `scoreToPar` above stay those of
+    /// whoever is hitting this shot.
+    public var players: [OverlayPlayer] = []
+    /// Which of `players` is hitting this shot.
+    public var playing: UUID?
 
     public init() {}
 
@@ -38,27 +44,58 @@ public struct ShotOverlay: Codable, Sendable, Equatable {
         club = try c.decodeIfPresent(String.self, forKey: .club) ?? ""
         toPin = try c.decodeIfPresent(Int.self, forKey: .toPin)
         watermark = try c.decodeIfPresent(String.self, forKey: .watermark) ?? ""
+        players = try c.decodeIfPresent([OverlayPlayer].self, forKey: .players) ?? []
+        playing = try c.decodeIfPresent(UUID.self, forKey: .playing)
     }
 
     var hasBar: Bool { hole != nil || !course.isEmpty || par != nil || holeLength != nil }
     var hasScore: Bool { !initials.isEmpty || scoreToPar != nil }
+    var hasPlayers: Bool { players.count > 1 }
     var hasCard: Bool { shot != nil || !club.isEmpty || toPin != nil }
-    public var isEmpty: Bool { !hasBar && !hasScore && !hasCard && watermark.isEmpty }
+    public var isEmpty: Bool { !hasBar && !hasScore && !hasCard && !hasPlayers && watermark.isEmpty }
 
-    var scoreText: String? {
-        guard let s = scoreToPar else { return nil }
-        return s == 0 ? "E" : s > 0 ? "+\(s)" : "\u{2212}\(-s)"
+    var scoreText: String? { scoreToPar.map(scoreLabel) }
+}
+
+/// "+2", "E" or "−1".
+func scoreLabel(_ s: Int) -> String {
+    s == 0 ? "E" : s > 0 ? "+\(s)" : "\u{2212}\(-s)"
+}
+
+/// One of the players in a group video: who they are, how they stand, and the colour of their line.
+public struct OverlayPlayer: Codable, Sendable, Equatable, Identifiable {
+    public var id: UUID
+    public var initials: String
+    public var scoreToPar: Int?
+    /// Which of `tracerColours` this player's line is drawn in.
+    public var colour: Int
+
+    public init(id: UUID = UUID(), initials: String, scoreToPar: Int? = nil, colour: Int = 0) {
+        self.id = id; self.initials = initials; self.scoreToPar = scoreToPar; self.colour = colour
     }
 }
 
-/// The tracer's strokes, widest first: width in 1080ths of the clip's short side, then colour.
-/// A faint dark edge keeps the lime line readable against a bright sky.
-public let tracerStrokes: [(width: Double, red: Double, green: Double, blue: Double, alpha: Double)] = [
-    (18.0, 0.733, 0.945, 0.196, 0.16),
-    (9.0, 0.733, 0.945, 0.196, 0.40),
-    (5.2, 0.04, 0.12, 0.09, 0.22),
-    (3.6, 0.80, 0.98, 0.24, 1.0),
+/// The colours a line can take, so the players in one video can be told apart:
+/// Sonna lime first, then pink, sky blue and amber. Each has a slightly deeper glow.
+public let tracerColours: [(red: Double, green: Double, blue: Double)] = [
+    (0.80, 0.98, 0.24), (1.00, 0.36, 0.62), (0.33, 0.83, 1.00), (1.00, 0.68, 0.16),
 ]
+private let tracerGlows: [(red: Double, green: Double, blue: Double)] = [
+    (0.733, 0.945, 0.196), (0.96, 0.22, 0.52), (0.16, 0.72, 0.98), (0.98, 0.56, 0.06),
+]
+
+/// The tracer's strokes for a line colour, widest first: width in 1080ths of the clip's
+/// short side, then colour. A faint dark edge keeps the line readable against a bright sky.
+public func tracerStrokes(colour: Int = 0) -> [(width: Double, red: Double, green: Double, blue: Double, alpha: Double)] {
+    let n = min(max(colour, 0), tracerColours.count - 1)
+    let core = tracerColours[n], glow = tracerGlows[n]
+    return [
+        (18.0, glow.red, glow.green, glow.blue, 0.16),
+        (9.0, glow.red, glow.green, glow.blue, 0.40),
+        (5.2, 0.04, 0.12, 0.09, 0.22),
+        (3.6, core.red, core.green, core.blue, 1.0),
+    ]
+}
 
 private let lime = (r: 0.733, g: 0.945, b: 0.196)
 private let forest = (r: 0.055, g: 0.180, b: 0.125)
@@ -147,6 +184,17 @@ private struct Painter {
         ctx.addPath(p); ctx.fillPath()
     }
 
+    /// A filled circle, centre measured from the top left. `ring` puts a thin edge of that colour around it.
+    func dot(x: CGFloat, y: CGFloat, radius: CGFloat, _ c: (red: Double, green: Double, blue: Double), ring: (r: Double, g: Double, b: Double)? = nil, ringWidth: CGFloat = 0) {
+        if let ring {
+            let r = radius + ringWidth
+            ctx.setFillColor(red: ring.r, green: ring.g, blue: ring.b, alpha: 1)
+            ctx.fillEllipse(in: CGRect(x: x - r, y: height - y - r, width: 2 * r, height: 2 * r))
+        }
+        ctx.setFillColor(red: c.red, green: c.green, blue: c.blue, alpha: 1)
+        ctx.fillEllipse(in: CGRect(x: x - radius, y: height - y - radius, width: 2 * radius, height: 2 * radius))
+    }
+
     /// `x` is the left edge, or the centre when `centred`; `midY` is the middle of the capitals, from the top.
     func text(_ l: Line, x: CGFloat, midY: CGFloat, centred: Bool = false) {
         ctx.textPosition = CGPoint(x: centred ? x - l.width / 2 : x, y: height - midY - l.capHeight / 2)
@@ -160,64 +208,94 @@ private struct OverlayLayout {
 }
 
 /// Draws the overlay for a clip `width` by `height` pixels and reports which parts of the frame it covers.
+/// An upright clip keeps clear of the buttons a phone feed puts over it; a wide one sits closer to its edges.
 private func paint(_ o: ShotOverlay, into ctx: CGContext, width W: CGFloat, height H: CGFloat) -> OverlayLayout {
     let u = min(W, H) / 1080
+    let wide = W >= H
     let p = Painter(ctx: ctx, height: H)
     let white = (r: 1.0, g: 1.0, b: 1.0)
     var layout = OverlayLayout()
 
-    if o.hasBar || o.hasScore {
-        let left = 95 * u, barTop = (0.092 * H).rounded(), barH = 126 * u
+    if o.hasBar || o.hasScore || o.hasPlayers {
+        let left = (wide ? 64 : 95) * u, barTop = ((wide ? 0.055 : 0.092) * H).rounded(), barH = 126 * u
         let barW = min(W - 2 * left, 890 * u)
-        let radius = 11 * u
-        var x = left
-        let scoreW = o.hasScore ? 172 * u : 0
-        let holeW = o.hole != nil ? 134 * u : 0
-        if let hole = o.hole {
-            p.box(CGRect(x: x, y: barTop, width: holeW, height: barH), lime, radius: radius, corners: (true, false, false, true))
-            p.text(Line(String(hole), size: 92 * u, weight: 0.56, colour: ink, tracking: -0.02, fit: holeW - 24 * u),
-                   x: x + holeW / 2, midY: barTop + barH / 2, centred: true)
-            x += holeW
-        }
-        let midW = barW - holeW - scoreW
-        p.box(CGRect(x: x, y: barTop, width: midW, height: barH), white, radius: radius,
-              corners: (o.hole == nil, !o.hasScore, !o.hasScore, o.hole == nil))
-        let inset = 30 * u
-        var details: [String] = []
-        if let par = o.par { details.append("PAR \(par)") }
-        if let length = o.holeLength { details.append("\(length) \(o.unit.uppercased())") }
-        let second = details.joined(separator: "  \u{2022}  ")
-        let name = o.course.uppercased()
-        let rows = [name, second].filter { !$0.isEmpty }
-        for (i, row) in rows.enumerated() {
-            let mid = rows.count == 1 ? barTop + barH / 2 : barTop + (i == 0 ? 40 : 86) * u
-            p.text(Line(row, size: 37 * u, weight: 0.4, colour: ink, tracking: 0.02, fit: midW - 2 * inset), x: x + inset, midY: mid)
-        }
-        x += midW
-        if o.hasScore {
-            p.box(CGRect(x: x, y: barTop, width: scoreW, height: barH), forest, radius: radius, corners: (false, true, true, false))
-            let who = o.initials.uppercased()
-            if let score = o.scoreText, !who.isEmpty {
-                p.text(Line(who, size: 33 * u, weight: 0.4, colour: white, tracking: 0.03, fit: scoreW - 24 * u), x: x + scoreW / 2, midY: barTop + 29 * u, centred: true)
-                p.text(Line(score, size: 68 * u, weight: 0.56, colour: white, fit: scoreW - 24 * u), x: x + scoreW / 2, midY: barTop + 82 * u, centred: true)
-            } else {
-                p.text(Line(o.scoreText ?? who, size: 60 * u, weight: 0.56, colour: white, fit: scoreW - 24 * u), x: x + scoreW / 2, midY: barTop + barH / 2, centred: true)
+        var bottom = barTop
+        if o.hasBar || o.hasScore {
+            let radius = 11 * u
+            var x = left
+            let scoreW = o.hasScore ? 172 * u : 0
+            let holeW = o.hole != nil ? 134 * u : 0
+            if let hole = o.hole {
+                p.box(CGRect(x: x, y: barTop, width: holeW, height: barH), lime, radius: radius, corners: (true, false, false, true))
+                p.text(Line(String(hole), size: 92 * u, weight: 0.56, colour: ink, tracking: -0.02, fit: holeW - 24 * u),
+                       x: x + holeW / 2, midY: barTop + barH / 2, centred: true)
+                x += holeW
             }
+            let midW = barW - holeW - scoreW
+            p.box(CGRect(x: x, y: barTop, width: midW, height: barH), white, radius: radius,
+                  corners: (o.hole == nil, !o.hasScore, !o.hasScore, o.hole == nil))
+            let inset = 30 * u
+            var details: [String] = []
+            if let par = o.par { details.append("PAR \(par)") }
+            if let length = o.holeLength { details.append("\(length) \(o.unit.uppercased())") }
+            let second = details.joined(separator: "  \u{2022}  ")
+            let name = o.course.uppercased()
+            let rows = [name, second].filter { !$0.isEmpty }
+            for (i, row) in rows.enumerated() {
+                let mid = rows.count == 1 ? barTop + barH / 2 : barTop + (i == 0 ? 40 : 86) * u
+                p.text(Line(row, size: 37 * u, weight: 0.4, colour: ink, tracking: 0.02, fit: midW - 2 * inset), x: x + inset, midY: mid)
+            }
+            x += midW
+            if o.hasScore {
+                p.box(CGRect(x: x, y: barTop, width: scoreW, height: barH), forest, radius: radius, corners: (false, true, true, false))
+                let who = o.initials.uppercased()
+                if let score = o.scoreText, !who.isEmpty {
+                    p.text(Line(who, size: 33 * u, weight: 0.4, colour: white, tracking: 0.03, fit: scoreW - 24 * u), x: x + scoreW / 2, midY: barTop + 29 * u, centred: true)
+                    p.text(Line(score, size: 68 * u, weight: 0.56, colour: white, fit: scoreW - 24 * u), x: x + scoreW / 2, midY: barTop + 82 * u, centred: true)
+                } else {
+                    p.text(Line(o.scoreText ?? who, size: 60 * u, weight: 0.56, colour: white, fit: scoreW - 24 * u), x: x + scoreW / 2, midY: barTop + barH / 2, centred: true)
+                }
+            }
+            bottom = barTop + barH
         }
-        var bottom = barTop + barH
-        if let through = o.through {
-            let label = Line("THROUGH \(through)", size: 27 * u, weight: 0.4, colour: white, tracking: 0.03)
-            let chipW = label.width + 48 * u, chipH = 42 * u, chipTop = bottom + 12 * u
-            p.box(CGRect(x: left + barW - chipW, y: chipTop, width: chipW, height: chipH), forest, radius: 8 * u)
-            p.text(label, x: left + barW - chipW / 2, midY: chipTop + chipH / 2, centred: true)
-            bottom = chipTop + chipH
+
+        // Under the bar: everyone in the group, whoever is hitting picked out, and how far round they are.
+        let chipH = 42 * u
+        var rowTop = bottom > barTop ? bottom + 12 * u : barTop
+        let through = o.through.map { Line("THROUGH \($0)", size: 27 * u, weight: 0.4, colour: white, tracking: 0.03) }
+        let throughW = through.map { $0.width + 48 * u } ?? 0
+        if o.hasPlayers {
+            let pad = 14 * u, dot = 14 * u, afterDot = 8 * u, beforeScore = 10 * u, between = 8 * u
+            var x = left
+            for (n, player) in o.players.prefix(4).enumerated() {
+                let active = player.id == o.playing
+                let colour = active ? ink : white
+                let label = player.initials.isEmpty ? "P\(n + 1)" : String(player.initials.uppercased().prefix(3))
+                let name = Line(label, size: 27 * u, weight: 0.4, colour: colour, tracking: 0.03)
+                let score = player.scoreToPar.map { Line(scoreLabel($0), size: 27 * u, weight: 0.56, colour: colour) }
+                let w = pad + dot + afterDot + name.width + (score.map { beforeScore + $0.width } ?? 0) + pad
+                p.box(CGRect(x: x, y: rowTop, width: w, height: chipH), active ? lime : forest, radius: 8 * u)
+                let line = tracerColours[min(max(player.colour, 0), tracerColours.count - 1)]
+                p.dot(x: x + pad + dot / 2, y: rowTop + chipH / 2, radius: dot / 2, line, ring: active ? ink : nil, ringWidth: 2.5 * u)
+                p.text(name, x: x + pad + dot + afterDot, midY: rowTop + chipH / 2)
+                if let score { p.text(score, x: x + w - pad - score.width, midY: rowTop + chipH / 2) }
+                x += w + between
+            }
+            bottom = rowTop + chipH
+            // "Through" shares the row while there is room for it, and drops below when there is not.
+            if through != nil, x + 4 * u + throughW > left + barW { rowTop = bottom + 8 * u }
+        }
+        if let through {
+            p.box(CGRect(x: left + barW - throughW, y: rowTop, width: throughW, height: chipH), forest, radius: 8 * u)
+            p.text(through, x: left + barW - throughW / 2, midY: rowTop + chipH / 2, centred: true)
+            bottom = rowTop + chipH
         }
         layout.top = CGRect(x: left, y: barTop, width: barW, height: bottom - barTop)
     }
 
-    let cardLeft = 74 * u
-    let cardBottom = H - (0.148 * H).rounded()
-    let nameMid = cardBottom + 62 * u
+    let cardLeft = (wide ? 64 : 74) * u
+    let cardBottom = H - ((wide ? 0.105 : 0.148) * H).rounded()
+    let nameMid = cardBottom + (wide ? 54 : 62) * u
     if o.hasCard {
         var rows: [(Line, CGFloat)] = []   // line and the room it takes
         if let shot = o.shot { rows.append((Line("SHOT \(shot)", size: 31 * u, weight: 0.3, colour: white, tracking: 0.03), 48 * u)) }
@@ -264,8 +342,15 @@ func paintEndCard(_ card: FilmEndCard, into ctx: CGContext, width W: CGFloat, he
     if !card.title.isEmpty { rows.append((Line(card.title, size: 112 * u, weight: 0.56, colour: white, tracking: -0.02, fit: cardW - 90 * u), 150 * u)) }
     if !card.detail.isEmpty { rows.append((Line(card.detail, size: 42 * u, weight: 0.23, colour: white, fit: cardW - 90 * u), 62 * u)) }
     if !card.total.isEmpty { rows.append((Line(card.total.uppercased(), size: 44 * u, weight: 0.4, colour: lime, tracking: 0.03, fit: cardW - 90 * u), 78 * u)) }
+    // A group: one line each instead of the single big result.
+    let table = card.rows.prefix(4)
+    let tableRow = 92 * u
+    if !table.isEmpty { rows.removeAll() }
+    if !table.isEmpty, !card.total.isEmpty {
+        rows.append((Line(card.total.uppercased(), size: 36 * u, weight: 0.4, colour: lime, tracking: 0.03, fit: cardW - 90 * u), 64 * u))
+    }
     let padY = 26 * u
-    let cardH = band + rows.reduce(0) { $0 + $1.1 } + 2 * padY
+    let cardH = band + CGFloat(table.count) * tableRow + rows.reduce(0) { $0 + $1.1 } + 2 * padY
     let top = ((H - cardH) * 0.44).rounded()
     p.box(CGRect(x: left, y: top, width: cardW, height: cardH), forest, alpha: 0.96, radius: 16 * u)
     if band > 0 {
@@ -273,6 +358,16 @@ func paintEndCard(_ card: FilmEndCard, into ctx: CGContext, width W: CGFloat, he
         p.text(Line(card.heading.uppercased(), size: 34 * u, weight: 0.4, colour: ink, tracking: 0.04, fit: cardW - 60 * u), x: W / 2, midY: top + band / 2, centred: true)
     }
     var y = top + band + padY
+    for row in table {
+        let mid = y + tableRow / 2, edge = 48 * u, dot = 11 * u
+        p.dot(x: left + edge + dot, y: mid, radius: dot, tracerColours[min(max(row.colour, 0), tracerColours.count - 1)])
+        p.text(Line(String(row.name.uppercased().prefix(3)), size: 50 * u, weight: 0.56, colour: white, tracking: 0.02), x: left + edge + 2 * dot + 18 * u, midY: mid)
+        let total = Line(row.total, size: 50 * u, weight: 0.56, colour: lime)
+        p.text(total, x: left + cardW - edge - total.width, midY: mid)
+        let from = left + 218 * u
+        p.text(Line(row.result, size: 40 * u, weight: 0.23, colour: white, fit: left + cardW - edge - total.width - 24 * u - from), x: from, midY: mid)
+        y += tableRow
+    }
     for (line, room) in rows {
         p.text(line, x: W / 2, midY: y + room / 2, centred: true)
         y += room

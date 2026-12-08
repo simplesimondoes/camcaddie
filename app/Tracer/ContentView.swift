@@ -13,6 +13,7 @@ struct ContentView: View {
     @State private var marking: MarkRequest?
     @State private var rounds = RoundStore()
     @State private var linking = false
+    @State private var choosing = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -26,7 +27,9 @@ struct ContentView: View {
                     HoleView(hole: hole, details: details, rounds: rounds) {
                         linking = true
                     } sources: {
-                        sources(record: "Record shot \(hole.nextShot)")
+                        sources(record: details.isGroup
+                            ? "Record \(details.label(details.playing)), shot \(hole.nextShot(for: details.playing))"
+                            : "Record shot \(hole.nextShot(for: nil))")
                     }
                 }
             case .working(let status): working(status)
@@ -73,7 +76,7 @@ struct ContentView: View {
             let before = rounds.round
             Task {
                 if let round = await rounds.link(pass) {
-                    details.overlay.take(round, .linked, midHole: !hole.shots.isEmpty, replacing: before)
+                    details.take(round, .linked, midHole: !hole.shots.isEmpty, replacing: before)
                 }
             }
         }
@@ -81,7 +84,7 @@ struct ContentView: View {
             // Coming back from Sonna Golf, where a score may just have been entered.
             guard phase == .active, rounds.isLinked, let last = rounds.round?.fetched, Date().timeIntervalSince(last) > 60 else { return }
             Task {
-                if let round = await rounds.refresh() { details.overlay.take(round, .refreshed, midHole: !hole.shots.isEmpty) }
+                if let round = await rounds.refresh() { details.take(round, .refreshed, midHole: !hole.shots.isEmpty) }
             }
         }
         .fileImporter(isPresented: $showFiles, allowedContentTypes: [.movie]) { result in
@@ -119,6 +122,10 @@ struct ContentView: View {
                     SonnaRow(label: "Sonna Golf round", value: rounds.round.map { $0.event.isEmpty ? "Linked" : $0.event } ?? "Not linked", opens: true)
                 }
                 .buttonStyle(.plain)
+                Button { choosing = true } label: {
+                    SonnaRow(label: "Players", value: details.isGroup ? details.everyone.map(details.label).joined(separator: ", ") : "Just you", opens: true)
+                }
+                .buttonStyle(.plain)
             }
             .padding(.top, 28)
 
@@ -129,6 +136,7 @@ struct ContentView: View {
         .padding(.horizontal, 20)
         .padding(.bottom, 12)
         .sheet(isPresented: $editing) { DetailsView(details: details, round: rounds.round) }
+        .sheet(isPresented: $choosing) { PlayersView(details: details, hole: hole, round: rounds.round) }
     }
 
     /// The three ways a clip gets in: the camera, the photo library, a file.

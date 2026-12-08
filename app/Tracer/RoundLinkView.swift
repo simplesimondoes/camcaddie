@@ -61,7 +61,7 @@ struct RoundLinkView: View {
 
             Button {
                 Task {
-                    if let fresh = await rounds.refresh() { details.overlay.take(fresh, .refreshed, midHole: midHole) }
+                    if let fresh = await rounds.refresh() { details.take(fresh, .refreshed, midHole: midHole) }
                 }
             } label: {
                 if rounds.busy {
@@ -146,7 +146,7 @@ struct RoundLinkView: View {
         }
         let before = rounds.round
         Task {
-            if let round = await rounds.link(pass) { details.overlay.take(round, .linked, midHole: midHole, replacing: before) }
+            if let round = await rounds.link(pass) { details.take(round, .linked, midHole: midHole, replacing: before) }
         }
     }
 

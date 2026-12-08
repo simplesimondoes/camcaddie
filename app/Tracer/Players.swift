@@ -1,0 +1,302 @@
+import CamTraceKit
+import SwiftUI
+
+/// Someone else in the group being filmed. The phone's owner is not in this list: their
+/// initials and score live in the video details, as they did before groups existed.
+struct Partner: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var initials = ""
+    /// Score against par so far. Written on the video when scores are switched on in the video details.
+    var scoreToPar = 0
+    /// Which line colour, 1 to 3. Lime, 0, is the owner's.
+    var colour = 1
+    /// This player's id in the linked Sonna Golf round, when they were added from it.
+    var sonna: String?
+}
+
+enum Players {
+    /// Stands for the phone's owner where the video needs an id for every player.
+    static let me = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
+    /// Partners at most: a fourball.
+    static let most = 3
+
+    static func tint(_ colour: Int) -> Color {
+        let c = tracerColours[min(max(colour, 0), tracerColours.count - 1)]
+        return Color(red: c.red, green: c.green, blue: c.blue)
+    }
+}
+
+extension ShotDetails {
+    var isGroup: Bool { !partners.isEmpty }
+
+    func partner(_ id: UUID?) -> Partner? {
+        guard let id else { return nil }
+        return partners.first { $0.id == id }
+    }
+
+    /// The owner first, then the partners. A nil id is the owner.
+    var everyone: [UUID?] { [nil] + partners.map { Optional($0.id) } }
+
+    /// What a player is called on the video: their initials, or a stand-in while none are typed.
+    func label(_ id: UUID?) -> String {
+        if let at = partners.firstIndex(where: { $0.id == id }) {
+            return partners[at].initials.isEmpty ? "P\(at + 2)" : partners[at].initials.uppercased()
+        }
+        return overlay.initials.isEmpty ? "P1" : overlay.initials.uppercased()
+    }
+
+    func colour(_ id: UUID?) -> Int { partner(id)?.colour ?? 0 }
+
+    /// Score against par so far, or nil when scores are not shown.
+    func score(_ id: UUID?) -> Int? {
+        guard let mine = overlay.scoreToPar else { return nil }
+        return partner(id)?.scoreToPar ?? mine
+    }
+
+    /// What is written over a shot hit by `player`: the same hole bar, with that
+    /// player's name and score, and the whole group underneath.
+    func overlay(for player: UUID?) -> ShotOverlay {
+        var written = overlay
+        guard isGroup else { return written }
+        written.players = everyone.map { id in
+            OverlayPlayer(id: id ?? Players.me, initials: label(id), scoreToPar: score(id), colour: colour(id))
+        }
+        let hitting = partner(player)?.id
+        written.playing = hitting ?? Players.me
+        written.initials = label(hitting)
+        written.scoreToPar = score(hitting)
+        return written
+    }
+
+    /// Adds a partner in the first line colour nobody has yet.
+    @discardableResult
+    func addPartner(initials: String = "", scoreToPar: Int = 0, sonna: String? = nil) -> Partner? {
+        guard partners.count < Players.most else { return nil }
+        let free = (1...Players.most).first { colour in !partners.contains { $0.colour == colour } } ?? 1
+        let partner = Partner(initials: initials, scoreToPar: scoreToPar, colour: free, sonna: sonna)
+        partners.append(partner)
+        return partner
+    }
+
+    func remove(_ partner: Partner) {
+        partners.removeAll { $0.id == partner.id }
+        if playing == partner.id { playing = nil }
+    }
+
+    /// Says who hits next, and moves the shot card on to that player's next shot.
+    func hit(by player: UUID?, on hole: HoleStore) {
+        guard playing != player else { return }
+        playing = player
+        overlay.shot = hole.nextShot(for: player)
+        overlay.club = ""
+        overlay.toPin = nil
+    }
+
+    /// The card that closes the hole video. `strokes` is what each player took, the owner under nil.
+    func endCard(strokes: [UUID?: Int]) -> FilmEndCard {
+        guard isGroup else { return overlay.endCard(strokes: strokes[nil] ?? 1) }
+        var card = FilmEndCard()
+        var heading: [String] = []
+        if let hole = overlay.hole { heading.append("Hole \(hole)") }
+        if let par = overlay.par { heading.append("Par \(par)") }
+        card.heading = heading.joined(separator: " \u{00B7} ")
+        card.rows = everyone.map { id in
+            let taken = strokes[id] ?? 1
+            var total = ""
+            if let par = overlay.par, let score = score(id) { total = ShotOverlay.scoreText(score + taken - par) }
+            let result = overlay.par.map { holeResultName(strokes: taken, par: $0) } ?? (taken == 1 ? "1 shot" : "\(taken) shots")
+            return FilmEndCard.Row(name: label(id), result: result, total: total, colour: colour(id))
+        }
+        if overlay.par != nil, overlay.scoreToPar != nil, let played = overlay.through.map({ $0 + 1 }) ?? overlay.hole {
+            card.total = "Through \(played)"
+        }
+        card.watermark = overlay.watermark
+        return card
+    }
+
+    /// Moves everyone on to the next tee after a hole that took each of them `strokes`.
+    func advance(strokes: [UUID?: Int]) {
+        if let par = overlay.par {
+            for index in partners.indices { partners[index].scoreToPar += (strokes[partners[index].id] ?? par) - par }
+        }
+        overlay = overlay.advanced(strokes: strokes[nil] ?? overlay.par ?? 1)
+        playing = nil
+    }
+
+    /// Takes in what the linked round knows: the owner's details, and the score of
+    /// every partner who was added from that round.
+    func take(_ round: SonnaRound, _ how: RoundTake, midHole: Bool, replacing previous: SonnaRound? = nil) {
+        // A hole finished here but not yet entered in Sonna Golf: the figures here are the newer ones.
+        let behind = how == .refreshed && (overlay.through ?? 0) > round.holesPlayed
+        overlay.take(round, how, midHole: midHole, replacing: previous)
+        guard how != .card, !behind else { return }
+        for index in partners.indices {
+            guard let id = partners[index].sonna, let mate = round.mates?.first(where: { $0.id == id }) else { continue }
+            partners[index].scoreToPar = round.scoreToPar(mate.strokes)
+        }
+    }
+}
+
+/// Who is hitting: one chip for each player, in their line colour.
+struct PlayerChips: View {
+    @Bindable var details: ShotDetails
+    let hole: HoleStore
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(details.everyone, id: \.self) { id in
+                let chosen = details.playing == id
+                Button { details.hit(by: id, on: hole) } label: {
+                    HStack(spacing: 6) {
+                        Circle().fill(Players.tint(details.colour(id)))
+                            .frame(width: 10, height: 10)
+                            .overlay(Circle().stroke(Sonna.signalInk.opacity(chosen ? 0.9 : 0), lineWidth: 1.5))
+                        Text(details.label(id))
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(chosen ? Sonna.signalInk : Sonna.ink)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(chosen ? Sonna.signal : Sonna.paperSoft, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(details.label(id)) is hitting")
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+        }
+    }
+}
+
+/// The group: who is in the video, in which colour, and how each of them stands.
+struct PlayersView: View {
+    @Bindable var details: ShotDetails
+    let hole: HoleStore
+    var round: SonnaRound?
+    @Environment(\.dismiss) private var dismiss
+
+    /// Players in the linked round's group who are not in the video yet.
+    private var suggestions: [SonnaRound.Mate] {
+        (round?.mates ?? []).filter { mate in !details.partners.contains { $0.sonna == mate.id } }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Players").sonnaLabel()
+                Spacer()
+                Button("Done") { dismiss() }
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Sonna.ink)
+                    .frame(height: 44)
+            }
+            .padding(.top, 12)
+            Text("Who is in\nthe video?").sonnaDisplay()
+                .padding(.top, 4)
+            Text("Each player gets a line in their own colour, and their score next to yours on the video.")
+                .sonnaBody()
+                .padding(.top, 10)
+
+            ScrollView {
+                VStack(spacing: 0) {
+                    Rectangle().fill(Sonna.line).frame(height: 1)
+                    row(colour: 0, initials: $details.overlay.initials, prompt: "Your initials") {
+                        Text("You").font(.system(size: 13, weight: .semibold)).foregroundStyle(Sonna.inkMute)
+                    }
+                    ForEach($details.partners) { $partner in
+                        row(colour: partner.colour, initials: $partner.initials, prompt: "Initials") {
+                            if details.overlay.scoreToPar != nil { score($partner.scoreToPar) }
+                            Button { details.remove(partner) } label: {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(Sonna.inkMute)
+                                    .frame(width: 44, height: 44)
+                            }
+                            .disabled(hole.has(partner.id))
+                            .opacity(hole.has(partner.id) ? 0.3 : 1)
+                            .accessibilityLabel("Remove \(details.label(partner.id))")
+                        }
+                    }
+                    if details.partners.contains(where: { hole.has($0.id) }) {
+                        note("A player with shots on this hole stays until the hole is finished.")
+                    }
+                    if details.isGroup, details.overlay.scoreToPar == nil {
+                        note("Scores are off. Turn on Show score in Video details to write them on the video.")
+                    }
+                }
+                .padding(.top, 22)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.immediately)
+
+            if details.partners.count < Players.most {
+                ForEach(suggestions.prefix(Players.most - details.partners.count), id: \.id) { mate in
+                    Button {
+                        details.addPartner(initials: mate.initials, scoreToPar: round?.scoreToPar(mate.strokes) ?? 0, sonna: mate.id)
+                    } label: {
+                        Label("Add \(mate.name)", systemImage: "plus")
+                    }
+                    .buttonStyle(SonnaButtonStyle(variant: .soft))
+                    .padding(.top, 8)
+                }
+                Button { details.addPartner() } label: {
+                    Label(suggestions.isEmpty ? "Add a player" : "Add someone else", systemImage: "plus")
+                }
+                .buttonStyle(SonnaButtonStyle(variant: suggestions.isEmpty ? .primary : .quiet))
+                .padding(.top, 8)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 12)
+        .background(Sonna.paper.ignoresSafeArea())
+    }
+
+    private func row<Trailing: View>(colour: Int, initials: Binding<String>, prompt: String, @ViewBuilder trailing: () -> Trailing) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Circle().fill(Players.tint(colour)).frame(width: 14, height: 14)
+                    .overlay(Circle().stroke(Sonna.ink.opacity(0.15), lineWidth: 1))
+                TextField(prompt, text: Binding(
+                    get: { initials.wrappedValue },
+                    set: { initials.wrappedValue = String($0.uppercased().prefix(3)) }))
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(Sonna.ink)
+                trailing()
+            }
+            .frame(minHeight: 56)
+            Rectangle().fill(Sonna.line).frame(height: 1)
+        }
+    }
+
+    /// A partner's score against par, a tap at a time.
+    private func score(_ value: Binding<Int>) -> some View {
+        HStack(spacing: 2) {
+            nudge("minus", value, by: -1)
+            Text(ShotOverlay.scoreText(value.wrappedValue))
+                .font(.system(size: 17, weight: .bold)).monospacedDigit()
+                .foregroundStyle(Sonna.ink)
+                .frame(minWidth: 40)
+            nudge("plus", value, by: 1)
+        }
+    }
+
+    private func nudge(_ symbol: String, _ value: Binding<Int>, by change: Int) -> some View {
+        Button { value.wrappedValue = min(60, max(-30, value.wrappedValue + change)) } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Sonna.ink)
+                .frame(width: 36, height: 36)
+                .background(Sonna.paperSoft, in: Circle())
+                .frame(width: 44, height: 44)
+        }
+        .accessibilityLabel(change > 0 ? "One over" : "One under")
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(Sonna.inkMute)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 12)
+    }
+}
