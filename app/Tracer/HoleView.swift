@@ -7,6 +7,9 @@ import SwiftUI
 struct HoleView<Sources: View>: View {
     let hole: HoleStore
     @Bindable var details: ShotDetails
+    let rounds: RoundStore
+    /// Opens the linked Sonna Golf round.
+    let link: () -> Void
     @ViewBuilder let sources: () -> Sources
     @State private var editing = false
     @State private var finishing = false
@@ -49,6 +52,11 @@ struct HoleView<Sources: View>: View {
                 }
                 .buttonStyle(.plain)
                 .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Sonna.paper)
+                Button(action: link) {
+                    SonnaRow(label: "Sonna Golf round", value: rounds.round.map(RoundLinkView.score) ?? "Not linked", opens: true)
+                }
+                .buttonStyle(.plain)
+                .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Sonna.paper)
                 if hole.shots.count > 1 {
                     Text("Hold a shot and drag it to change the order.")
                         .font(.system(size: 13, weight: .medium))
@@ -74,9 +82,9 @@ struct HoleView<Sources: View>: View {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 12)
-        .sheet(isPresented: $editing) { DetailsView(details: details) }
+        .sheet(isPresented: $editing) { DetailsView(details: details, round: rounds.round) }
         .sheet(isPresented: $finishing) {
-            FinishHoleView(hole: hole, details: details) { finishing = false }
+            FinishHoleView(hole: hole, details: details, rounds: rounds) { finishing = false }
         }
         .sheet(item: $trimming) { shot in
             TrimShotView(shot: shot) { range in
@@ -196,6 +204,7 @@ struct ShotThumbnail: View {
 struct FinishHoleView: View {
     let hole: HoleStore
     @Bindable var details: ShotDetails
+    let rounds: RoundStore
     let close: () -> Void
     @State private var strokes = 0
     @State private var progress: Double?
@@ -267,9 +276,22 @@ struct FinishHoleView: View {
                 }
                 .buttonStyle(SonnaButtonStyle())
                 Button {
-                    details.overlay = details.overlay.advanced(strokes: strokes)
+                    let played = details.overlay.hole
+                    var next = details.overlay.advanced(strokes: strokes)
+                    if let round = rounds.round {
+                        // The linked round knows which hole follows, and its par and length.
+                        if let played, let following = round.hole(after: played) { next.hole = following }
+                        next.take(round, .card, midHole: false)
+                    }
+                    details.overlay = next
                     hole.clear()
                     close()
+                    if rounds.isLinked {
+                        // The hole may already be scored in Sonna Golf, whose figures then count.
+                        Task {
+                            if let fresh = await rounds.refresh() { details.overlay.take(fresh, .refreshed, midHole: !hole.shots.isEmpty) }
+                        }
+                    }
                 } label: {
                     Label("Start the next hole", systemImage: "arrow.right")
                 }

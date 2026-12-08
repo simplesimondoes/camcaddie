@@ -11,6 +11,9 @@ struct ContentView: View {
     @State private var showCamera = false
     @State private var editing = false
     @State private var marking: MarkRequest?
+    @State private var rounds = RoundStore()
+    @State private var linking = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
@@ -20,7 +23,11 @@ struct ContentView: View {
                 if hole.shots.isEmpty && details.overlay.hole == nil {
                     start
                 } else {
-                    HoleView(hole: hole, details: details) { sources(record: "Record shot \(hole.nextShot)") }
+                    HoleView(hole: hole, details: details, rounds: rounds) {
+                        linking = true
+                    } sources: {
+                        sources(record: "Record shot \(hole.nextShot)")
+                    }
                 }
             case .working(let status): working(status)
             case .done(let analysis):
@@ -56,6 +63,27 @@ struct ContentView: View {
                 marking = nil
             }
         }
+        .sheet(isPresented: $linking) {
+            RoundLinkView(rounds: rounds, details: details, midHole: !hole.shots.isEmpty)
+        }
+        .onOpenURL { link in
+            // Sonna Golf hands a round over by opening sonnatracer://round?token=…
+            guard let pass = RoundPass(link: link) else { return }
+            linking = true
+            let before = rounds.round
+            Task {
+                if let round = await rounds.link(pass) {
+                    details.overlay.take(round, .linked, midHole: !hole.shots.isEmpty, replacing: before)
+                }
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // Coming back from Sonna Golf, where a score may just have been entered.
+            guard phase == .active, rounds.isLinked, let last = rounds.round?.fetched, Date().timeIntervalSince(last) > 60 else { return }
+            Task {
+                if let round = await rounds.refresh() { details.overlay.take(round, .refreshed, midHole: !hole.shots.isEmpty) }
+            }
+        }
         .fileImporter(isPresented: $showFiles, allowedContentTypes: [.movie]) { result in
             guard case .success(let url) = result else { return }
             let scoped = url.startAccessingSecurityScopedResource()
@@ -87,6 +115,10 @@ struct ContentView: View {
                     SonnaRow(label: "Video details", value: details.summary, opens: true)
                 }
                 .buttonStyle(.plain)
+                Button { linking = true } label: {
+                    SonnaRow(label: "Sonna Golf round", value: rounds.round.map { $0.event.isEmpty ? "Linked" : $0.event } ?? "Not linked", opens: true)
+                }
+                .buttonStyle(.plain)
             }
             .padding(.top, 28)
 
@@ -96,7 +128,7 @@ struct ContentView: View {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 12)
-        .sheet(isPresented: $editing) { DetailsView(details: details) }
+        .sheet(isPresented: $editing) { DetailsView(details: details, round: rounds.round) }
     }
 
     /// The three ways a clip gets in: the camera, the photo library, a file.

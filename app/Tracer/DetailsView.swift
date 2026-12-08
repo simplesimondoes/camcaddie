@@ -48,6 +48,8 @@ final class ShotDetails {
 
 struct DetailsView: View {
     @Bindable var details: ShotDetails
+    /// The round linked from Sonna Golf, which knows the par and length of each hole.
+    var round: SonnaRound?
     @Environment(\.dismiss) private var dismiss
 
     private static let clubs = ["Driver", "3 wood", "5 wood", "7 wood", "Hybrid", "2 iron", "3 iron", "4 iron", "5 iron", "6 iron",
@@ -111,6 +113,8 @@ struct DetailsView: View {
                 }
             }
             .scrollDismissesKeyboard(.immediately)
+            .onChange(of: details.overlay.hole) { card() }
+            .onChange(of: details.overlay.unit) { card() }
             .tint(Sonna.ink)
             .navigationTitle("Video details")
             .navigationBarTitleDisplayMode(.inline)
@@ -118,6 +122,14 @@ struct DetailsView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.bold) }
             }
         }
+    }
+}
+
+extension DetailsView {
+    /// A different hole or unit: take that hole's par and length from the linked round.
+    private func card() {
+        guard let round else { return }
+        details.overlay.take(round, .card, midHole: true)
     }
 }
 
