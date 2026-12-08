@@ -120,8 +120,9 @@ struct HoleView<Sources: View>: View {
             }
         }
         .sheet(item: $trimming) { shot in
-            TrimShotView(shot: shot, colour: details.colour(shot.player)) { range in
+            TrimShotView(shot: shot, colour: details.colour(shot.player)) { range, line in
                 hole.trim(shot, to: range)
+                hole.showLine(shot, line)
                 trimming = nil
             } cancel: {
                 trimming = nil
@@ -177,11 +178,13 @@ struct HoleView<Sources: View>: View {
 
     private func caption(_ shot: KeptShot) -> String {
         var parts = [String(format: "%.1f s", shot.seconds)]
+        // Said early: a long caption is cut short at the end.
+        if !shot.analysis.hasLine { parts.append("no line") }
         if details.isGroup { parts.insert(details.label(shot.player) + (shot.club.isEmpty ? "" : ", shot \(shot.shot)"), at: 0) }
         if let far = shot.shotLength { parts.append("\(far) \(details.overlay.unit)") }
         if let pin = shot.toPin { parts.append("\(pin) \(details.overlay.unit) to pin") }
         if shot.club.isEmpty, shot.shotLength == nil, shot.toPin == nil { parts.append("tap to add club and distance") }
-        if !shot.analysis.fullFlight { parts.append("line to last sighting") }
+        if shot.analysis.hasLine, !shot.analysis.fullFlight { parts.append("line to last sighting") }
         return parts.joined(separator: " \u{00B7} ")
     }
 }
@@ -230,6 +233,7 @@ struct ShotThumbnail: View {
     }
 
     /// The frame a little after the strike: the player mid-swing, the ball on its way.
+    /// With no strike to go by, the middle of the part that is shown.
     private static func frame(of shot: KeptShot) async -> CGImage? {
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: shot.analysis.input))
         generator.appliesPreferredTrackTransform = true
@@ -238,7 +242,7 @@ struct ShotThumbnail: View {
         generator.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 10)
         // iPhone clips are HDR; the small picture is shown in standard colour like the replay.
         if #available(iOS 18.0, *) { generator.dynamicRangePolicy = .forceSDR }
-        let time = min(shot.analysis.impactSeconds + 0.7, shot.analysis.lineEnd)
+        let time = shot.analysis.traced ? min(shot.analysis.impactSeconds + 0.7, shot.analysis.lineEnd) : (shot.range.lowerBound + shot.range.upperBound) / 2
         return try? await generator.image(at: CMTime(seconds: max(0, time), preferredTimescale: 600)).image
     }
 }
@@ -468,14 +472,22 @@ struct FinishHoleView: View {
     }
 }
 
-/// Changes which part of a shot already in the hole goes into the video.
+/// Changes which part of a shot already in the hole goes into the video, and whether its line is drawn.
 struct TrimShotView: View {
     let shot: KeptShot
     /// Which line colour: the player's.
     var colour = 0
-    let done: (ClosedRange<Double>) -> Void
+    /// The part to show, and whether the line is on.
+    let done: (ClosedRange<Double>, Bool) -> Void
     let cancel: () -> Void
     @State private var replay: ReplayPlayer?
+    @State private var lineOn = true
+
+    private var shown: TraceAnalysis {
+        var analysis = shot.analysis
+        analysis.lineHidden = lineOn ? nil : true
+        return analysis
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -492,7 +504,7 @@ struct TrimShotView: View {
             ZStack {
                 if let replay {
                     PlayerLayerView(player: replay.player)
-                    TracerOverlay(analysis: shot.analysis, player: replay.player, colour: colour)
+                    TracerOverlay(analysis: shown, player: replay.player, colour: colour)
                     if !replay.isPlaying {
                         Image(systemName: "play.fill")
                             .font(.system(size: 28, weight: .bold))
@@ -512,11 +524,15 @@ struct TrimShotView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             if let replay {
-                TrimControl(replay: replay, window: replay.trimWindow(shot.analysis), strike: shot.analysis.impactSeconds)
+                TrimControl(replay: replay, window: replay.trimWindow(shot.analysis), strike: shot.analysis.traced ? shot.analysis.impactSeconds : nil)
                     .padding(.top, 12)
+                if shot.analysis.traced {
+                    LineToggle(isOn: $lineOn)
+                        .padding(.top, 6)
+                }
                 Button {
                     replay.stop()
-                    done(replay.range)
+                    done(replay.range, lineOn)
                 } label: {
                     Text("Done")
                 }
@@ -527,7 +543,31 @@ struct TrimShotView: View {
         .padding(.horizontal, 20)
         .padding(.bottom, 12)
         .background(Sonna.paper.ignoresSafeArea())
-        .onAppear { if replay == nil { replay = ReplayPlayer(analysis: shot.analysis, range: shot.range) } }
+        .onAppear {
+            if replay == nil {
+                lineOn = shot.analysis.hasLine
+                replay = ReplayPlayer(analysis: shot.analysis, range: shot.range)
+            }
+        }
         .onDisappear { replay?.stop() }
+    }
+}
+
+/// The switch that puts the tracer line on a shot or takes it off: for a chip the
+/// line adds nothing to, or one it got wrong.
+struct LineToggle: View {
+    @Binding var isOn: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(Sonna.line).frame(height: 1)
+            Toggle(isOn: $isOn) {
+                Text("Tracer line").font(.system(size: 15, weight: .medium)).foregroundStyle(Sonna.inkMute)
+            }
+            .tint(Sonna.ink)
+            .padding(.trailing, 2)
+            .frame(minHeight: 52)
+            Rectangle().fill(Sonna.line).frame(height: 1)
+        }
     }
 }

@@ -47,6 +47,7 @@ func followBall(url: URL, seed: [TrackPoint], impact: Double, ballDiameter: Doub
     var lastGood = predict(lastSeed.t)
 
     while let fr = src.nextFrame() {
+        if Task.isCancelled { break }
         if fr.time > until { break }
         let luma = lumaPlane(fr.buffer)
         defer { ring.append((fr.time, luma)); if ring.count > ringMax { ring.removeFirst() } }

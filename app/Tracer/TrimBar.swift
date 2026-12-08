@@ -2,19 +2,20 @@ import SwiftUI
 
 /// The part of the clip that is kept, with a handle at each end to drag. The strike
 /// is marked on it and always stays inside; a thin line shows where the replay is.
+/// A clip with no trace has no strike, and its ends only have to stay half a second apart.
 struct TrimBar: View {
     let replay: ReplayPlayer
     /// The stretch of the clip the bar covers, in seconds.
     let window: ClosedRange<Double>
-    /// When the ball is struck, in clip seconds.
-    let strike: Double
+    /// When the ball is struck, in clip seconds. Nil for a clip with no trace.
+    let strike: Double?
     @State private var grabbed: Double?
 
     private let grip: CGFloat = 16
     private let reach: CGFloat = 44
 
-    private var latestStart: Double { max(window.lowerBound, strike - 0.3) }
-    private var earliestEnd: Double { min(window.upperBound, strike + 0.5) }
+    private var latestStart: Double { max(window.lowerBound, strike.map { $0 - 0.3 } ?? replay.range.upperBound - 0.5) }
+    private var earliestEnd: Double { min(window.upperBound, strike.map { $0 + 0.5 } ?? replay.range.lowerBound + 0.5) }
 
     var body: some View {
         GeometryReader { geo in
@@ -27,10 +28,12 @@ struct TrimBar: View {
                 Rectangle().fill(Sonna.signal.opacity(0.5))
                     .frame(width: max(0, b - a))
                     .offset(x: a)
-                Rectangle().fill(Sonna.ink)
-                    .frame(width: 2)
-                    .offset(x: place(strike, span, track) - 1)
-                    .accessibilityHidden(true)
+                if let strike {
+                    Rectangle().fill(Sonna.ink)
+                        .frame(width: 2)
+                        .offset(x: place(strike, span, track) - 1)
+                        .accessibilityHidden(true)
+                }
                 TimelineView(.animation) { _ in
                     let now = replay.player.currentTime().seconds
                     Rectangle().fill(Sonna.ink.opacity(0.5))
@@ -104,7 +107,7 @@ struct TrimBar: View {
 struct TrimControl: View {
     let replay: ReplayPlayer
     let window: ClosedRange<Double>
-    let strike: Double
+    let strike: Double?
 
     var body: some View {
         VStack(spacing: 6) {

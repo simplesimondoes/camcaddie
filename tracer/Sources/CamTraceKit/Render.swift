@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 /// Burns the tracer into the clip. The tip of the line sits where the model says
 /// the ball is at that instant, so the tracer follows the real ball; the original
 /// audio is copied across untouched.
-func render(input: URL, output: URL, flight: Flight, debugPoints: [TrackPoint], poster: URL?,
+func render(input: URL, output: URL, flight: Flight?, debugPoints: [TrackPoint], poster: URL?,
             from: Double? = nil, length: Double? = nil, overlay: ShotOverlay? = nil, colour: Int = 0) async throws {
     let src = try await VideoReader.open(input, audioPassthrough: true, from: from, length: length, maxShortSide: exportShortSide)
     let W = src.width, H = src.height
@@ -34,7 +34,7 @@ func render(input: URL, output: URL, flight: Flight, debugPoints: [TrackPoint], 
     let scale = Double(min(W, H)) / 1080 / shrink
     let space = CGColorSpace(name: CGColorSpace.sRGB)!
     let info = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
-    let posterTau = flight.landing + 0.25
+    let posterTau = (flight?.landing ?? 0) + 0.25
     var posterDone = poster == nil
 
     let group = DispatchGroup()
@@ -54,12 +54,12 @@ func render(input: URL, output: URL, flight: Flight, debugPoints: [TrackPoint], 
             for y in 0..<H { memcpy(dBase + y * dStride, sBase + y * sStride, min(sStride, dStride)) }
             CVPixelBufferUnlockBaseAddress(fr.buffer, .readOnly)
 
-            let tau = fr.time - flight.t0
+            let tau = fr.time - (flight?.t0 ?? 0)
             if let ctx = CGContext(data: dBase, width: W, height: H, bitsPerComponent: 8, bytesPerRow: dStride, space: space, bitmapInfo: info) {
                 ctx.saveGState()
                 ctx.translateBy(x: 0, y: CGFloat(H)); ctx.scaleBy(x: 1, y: -1)
                 ctx.scaleBy(x: shrink, y: shrink)
-                drawTracer(flight, tau: tau, scale: scale, colour: colour, into: ctx)
+                if let flight { drawTracer(flight, tau: tau, scale: scale, colour: colour, into: ctx) }
                 if !debugPoints.isEmpty {
                     ctx.setFillColor(red: 0.1, green: 1, blue: 0.3, alpha: 0.9)
                     for p in debugPoints where p.t <= fr.time {

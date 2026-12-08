@@ -64,6 +64,8 @@ func trackBall(impact: Impact) async throws -> Tracking {
     var laterAt = [0.4, 0.6, 0.9]
     let startAt = impact.time - 1.5 / fps
     while let fr = src.nextFrame() {
+        // A trace the app gave up on (a putt, skipped) stops here rather than running on.
+        if Task.isCancelled { break }
         if fr.time > impact.time + 3.5 { break }
         let luma = lumaPlane(fr.buffer, factor: factor)
         if fr.time < startAt {
@@ -145,6 +147,7 @@ func trace() async throws -> Analysis {
     var picked: (Impact, Tracking)?
     var fallback: (Impact, Tracking)?
     for c in candidates {
+        try Task.checkCancellation()
         guard let t = try? await trackBall(impact: c) else { continue }
         let good = t.chain.count >= 8
         print(String(format: "candidate %.3fs (onset x%.0f): %d points%@", c.time, c.strength, t.chain.count, t.origin != nil ? ", from a resting ball" : ""))
@@ -155,6 +158,7 @@ func trace() async throws -> Analysis {
         if t.chain.count > (picked?.1.chain.count ?? 0) { picked = (c, t) }
     }
     if let f = fallback, !((picked?.1.chain.count ?? 0) >= 8 && picked?.1.origin != nil) { picked = f }
+    try Task.checkCancellation()
     guard let (impact, tr) = picked, !tr.chain.isEmpty else { throw Err("no ball track found after any candidate impact") }
     // A strike marked by hand has no sound to vouch for it, so a few stray points are not
     // enough: better to say nothing was found than to draw a line on a practice swing.
@@ -173,6 +177,7 @@ func trace() async throws -> Analysis {
         print(String(format: "follow: first pass lost the ball at %.2fs, full-resolution pass added %d points up to %.2fs",
                      (chain.last?.t ?? impact.time) - impact.time, more.count, (more.last?.t ?? chain.last!.t) - impact.time))
         chain += more.map { TrackPoint(t: $0.t, x: ($0.x + 0.5) / k - 0.5, y: ($0.y + 0.5) / k - 0.5) }
+        try Task.checkCancellation()
     }
     let src = (width: tr.srcWidth, height: tr.srcHeight)
     let linked = (ghosts: tr.ghosts, origin: tr.origin)
@@ -433,16 +438,23 @@ public func camtraceMain(_ arguments: [String]) async -> Int32 {
         case "film":
             // camtrace film <film.json> --out film.mp4
             // film.json: {"shots": [{"clip": path, "analysis": path, "from": s, "length": s, "overlay": {...}, "colour": 0...3}], "endCard": {...}}
+            // A shot with no "analysis" goes in without a line (a putt, a chip); "noLine": true leaves the line off a traced one.
             struct Spec: Decodable {
-                struct Shot: Decodable { var clip: String; var analysis: String; var from: Double?; var length: Double?; var overlay: ShotOverlay?; var colour: Int? }
+                struct Shot: Decodable { var clip: String; var analysis: String?; var noLine: Bool?; var from: Double?; var length: Double?; var overlay: ShotOverlay?; var colour: Int? }
                 var shots: [Shot]
                 var endCard: FilmEndCard?
             }
             let spec = try JSONDecoder().decode(Spec.self, from: Data(contentsOf: target))
             var shots: [FilmShot] = []
             for s in spec.shots {
-                let a = try JSONDecoder().decode(Analysis.self, from: Data(contentsOf: URL(fileURLWithPath: s.analysis)))
-                let t = traceAnalysis(a, input: URL(fileURLWithPath: s.clip), cameraKnown: false)
+                var t: TraceAnalysis
+                if let path = s.analysis {
+                    let a = try JSONDecoder().decode(Analysis.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
+                    t = traceAnalysis(a, input: URL(fileURLWithPath: s.clip), cameraKnown: false)
+                } else {
+                    t = try await untracedClip(input: URL(fileURLWithPath: s.clip))
+                }
+                t.lineHidden = s.noLine
                 let whole = shotRange(t)
                 let start = s.from ?? whole.lowerBound
                 shots.append(FilmShot(analysis: t, range: start...(s.length.map { start + $0 } ?? whole.upperBound), overlay: s.overlay, colour: s.colour ?? 0))
@@ -469,8 +481,7 @@ public func camtraceMain(_ arguments: [String]) async -> Int32 {
             let t = traceAnalysis(a, input: target, cameraKnown: false)
             let whole = shotRange(t)
             let from = opt("--from").flatMap(Double.init) ?? whole.lowerBound, to = opt("--to").flatMap(Double.init) ?? whole.upperBound
-            let cut = try await trimClip(t, keeping: from...to, to: URL(fileURLWithPath: opt("--out") ?? "cut.mov"))
-            let moved = t.impactSeconds - cut.impactSeconds
+            let moved = try await trimClip(t, keeping: from...to, to: URL(fileURLWithPath: opt("--out") ?? "cut.mov")).shift
             a.impact.time -= moved; a.flight.t0 -= moved
             a.tracked = a.tracked.map { TrackPoint(t: $0.t - moved, x: $0.x, y: $0.y) }
             if let o = opt("--json-out") { try JSONEncoder().encode(a).write(to: URL(fileURLWithPath: o)) }
@@ -510,14 +521,15 @@ public struct KnownCamera: Sendable {
     }
 }
 
-/// A traced shot: where the line goes over time, plus what the app shows about it.
+/// A shot in a clip: where the line goes over time, plus what the app shows about it.
+/// A clip can also go in with no trace at all (a putt, a chip): see `untracedClip`.
 public struct TraceAnalysis: Codable, Sendable {
     /// The clip. It can be changed when the clip is moved, as long as the picture is the same.
     public var input: URL
     /// Size of the clip as it plays, upright, in pixels. Line points are in these pixels.
     public let width: Int
     public let height: Int
-    /// When in the clip the ball was struck, in seconds.
+    /// When in the clip the ball was struck, in seconds. Zero for a clip with no trace.
     public let impactSeconds: Double
     public let trackedSeconds: Double
     /// True when the line covers the whole flight, false when it stops where the ball was last seen.
@@ -526,22 +538,39 @@ public struct TraceAnalysis: Codable, Sendable {
     public let apexMetres: Double?
     /// True when lens and tilt came from the recording rather than being estimated.
     public let cameraKnown: Bool
-    /// Clip times at which the line starts and stops growing.
+    /// Clip times at which the line starts and stops growing. For a clip with no trace
+    /// these are the start and the end of the clip.
     public let lineStart: Double
     public let lineEnd: Double
-    let flight: Flight
+    /// Missing for a clip that went in without a trace.
+    let flight: Flight?
+    /// Set to leave the line off a traced shot. The trace is kept, so the line can be put back.
+    public var lineHidden: Bool?
 
-    /// The same shot in a copy of the clip that starts `seconds` later than this one did.
-    func moved(to clip: URL, earlierBy seconds: Double) -> TraceAnalysis {
-        var flight = flight
+    /// False for a clip the ball was never followed in: a putt, a chip, or a shot that could not be traced.
+    public var traced: Bool { flight != nil }
+    /// Whether a line is drawn over this shot.
+    public var hasLine: Bool { drawn != nil }
+    /// The flight to draw, if a line is drawn at all.
+    var drawn: Flight? { lineHidden == true ? nil : flight }
+
+    /// The same shot in a copy of the clip that starts `seconds` later than this one did and runs for `length`.
+    func moved(to clip: URL, earlierBy seconds: Double, length: Double) -> TraceAnalysis {
+        guard var flight else {
+            return TraceAnalysis(input: clip, width: width, height: height, impactSeconds: 0, trackedSeconds: 0, fullFlight: false,
+                                 carryMetres: nil, apexMetres: nil, cameraKnown: false, lineStart: 0, lineEnd: length, flight: nil)
+        }
         flight.t0 -= seconds
         return TraceAnalysis(input: clip, width: width, height: height, impactSeconds: impactSeconds - seconds,
                              trackedSeconds: trackedSeconds, fullFlight: fullFlight, carryMetres: carryMetres, apexMetres: apexMetres,
-                             cameraKnown: cameraKnown, lineStart: lineStart - seconds, lineEnd: lineEnd - seconds, flight: flight)
+                             cameraKnown: cameraKnown, lineStart: lineStart - seconds, lineEnd: lineEnd - seconds, flight: flight,
+                             lineHidden: lineHidden)
     }
 
     /// The line as it stands at clip time `time`: empty before the strike, the whole flight after landing.
+    /// Always empty for a shot with no line.
     public func line(at time: Double) -> [CGPoint] {
+        guard let flight = drawn else { return [] }
         let tau = min(time - flight.t0, flight.landing)
         guard tau > 0 else { return [] }
         var pts: [CGPoint] = []
@@ -573,11 +602,11 @@ func traceAnalysis(_ a: Analysis, input: URL, cameraKnown: Bool) -> TraceAnalysi
                   lineStart: a.flight.t0, lineEnd: a.flight.t0 + a.flight.landing, flight: a.flight)
 }
 
-/// Writes the clip with the tracer burned in, original sound kept.
+/// Writes the clip with the tracer burned in, original sound kept. A shot with no line gets the overlay alone.
 /// With `range`, only that part of the clip (start and end, in clip seconds) is written.
 /// With `overlay`, the hole bar, score and shot card are drawn over it.
 /// `colour` picks the line colour from `tracerColours`.
 public func exportClip(_ analysis: TraceAnalysis, to output: URL, range: ClosedRange<Double>? = nil, overlay: ShotOverlay? = nil, colour: Int = 0) async throws {
-    try await render(input: analysis.input, output: output, flight: analysis.flight, debugPoints: [], poster: nil,
+    try await render(input: analysis.input, output: output, flight: analysis.drawn, debugPoints: [], poster: nil,
                      from: range?.lowerBound, length: range.map { $0.upperBound - $0.lowerBound }, overlay: overlay, colour: colour)
 }

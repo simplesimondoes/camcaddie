@@ -2,7 +2,7 @@ import AVFoundation
 import CoreGraphics
 import CoreVideo
 
-/// One shot in a hole film: the traced clip, the part of it to show, and what is written over it.
+/// One shot in a hole film: the clip, traced or not, the part of it to show, and what is written over it.
 public struct FilmShot: Sendable {
     public var analysis: TraceAnalysis
     /// Start and end within the clip, in seconds.
@@ -76,14 +76,31 @@ public func holeResultName(strokes: Int, par: Int) -> String {
 }
 
 /// The part of the clip a shot's replay and film segment cover: from just before
-/// the strike to just after the line stops growing.
+/// the strike to just after the line stops growing. A clip with no trace has no
+/// strike to go by, so it is the whole clip until it is trimmed.
 public func shotRange(_ analysis: TraceAnalysis) -> ClosedRange<Double> {
-    max(0, analysis.impactSeconds - 2.5)...(analysis.lineEnd + 2)
+    guard analysis.traced else { return 0...max(0.5, analysis.lineEnd) }
+    return max(0, analysis.impactSeconds - 2.5)...(analysis.lineEnd + 2)
+}
+
+/// A clip that goes into a hole as it is, with no line: a putt, a chip, or a shot the
+/// ball could not be followed in. It still gets the overlay and its place in the film.
+public func untracedClip(input: URL) async throws -> TraceAnalysis {
+    let asset = AVURLAsset(url: input)
+    guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw Err("no video in this clip") }
+    let (size, turn) = try await track.load(.naturalSize, .preferredTransform)
+    let upright = CGRect(origin: .zero, size: size).applying(turn)
+    let seconds = try await asset.load(.duration).seconds
+    guard seconds.isFinite, seconds > 0, upright.width >= 1, upright.height >= 1 else { throw Err("this clip cannot be read") }
+    return TraceAnalysis(input: input, width: Int(upright.width.rounded()), height: Int(upright.height.rounded()), impactSeconds: 0,
+                         trackedSeconds: 0, fullFlight: false, carryMetres: nil, apexMetres: nil, cameraKnown: false,
+                         lineStart: 0, lineEnd: seconds, flight: nil)
 }
 
 /// Cuts the clip down to `keep` (start and end, in clip seconds) without re-encoding
 /// it, and returns the analysis for the cut clip, with its times moved to match.
-public func trimClip(_ analysis: TraceAnalysis, keeping keep: ClosedRange<Double>, to output: URL) async throws -> TraceAnalysis {
+/// `shift` is how much earlier every time in the cut clip is than it was in the original.
+public func trimClip(_ analysis: TraceAnalysis, keeping keep: ClosedRange<Double>, to output: URL) async throws -> (analysis: TraceAnalysis, shift: Double) {
     let asset = AVURLAsset(url: analysis.input)
     let duration = try await asset.load(.duration).seconds
     let start = max(0, min(keep.lowerBound, duration - 0.5))
@@ -95,7 +112,7 @@ public func trimClip(_ analysis: TraceAnalysis, keeping keep: ClosedRange<Double
     session.timeRange = CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 600), end: CMTime(seconds: end, preferredTimescale: 600))
     await session.export()
     guard session.status == .completed else { throw session.error ?? Err("the clip could not be cut") }
-    return analysis.moved(to: output, earlierBy: start)
+    return (analysis.moved(to: output, earlierBy: start, length: end - start), start)
 }
 
 /// Strokes the tracer for flight time `tau` into a context set up in clip pixels, top left origin.
@@ -177,7 +194,7 @@ public func exportFilm(_ shots: [FilmShot], endCard: FilmEndCard? = nil, to outp
             for (i, shot) in shots.enumerated() {
                 let src = try await VideoReader.open(shot.analysis.input, from: starts[i], length: lengths[i], maxShortSide: exportShortSide)
                 let pieces = shot.overlay.map { overlayPieces($0, width: W, height: H) } ?? []
-                let flight = shot.analysis.flight, colour = shot.colour
+                let flight = shot.analysis.drawn, colour = shot.colour
                 let sw = src.width, sh = src.height
                 let same = sw == W && sh == H
                 let k = min(Double(W) / Double(sw), Double(H) / Double(sh))
@@ -214,7 +231,7 @@ public func exportFilm(_ shots: [FilmShot], endCard: FilmEndCard? = nil, to outp
                         ctx.translateBy(x: 0, y: CGFloat(H)); ctx.scaleBy(x: 1, y: -1)
                         if !same { ctx.translateBy(x: fit.minX, y: fit.minY); ctx.scaleBy(x: k, y: k) }
                         ctx.scaleBy(x: shrink, y: shrink)
-                        drawTracer(flight, tau: fr.time - flight.t0, scale: lineScale, colour: colour, into: ctx)
+                        if let flight { drawTracer(flight, tau: fr.time - flight.t0, scale: lineScale, colour: colour, into: ctx) }
                         ctx.restoreGState()
                         if keepClean {
                             if clean.count != dStride * H { clean = [UInt8](repeating: 0, count: dStride * H); cleanStride = dStride }

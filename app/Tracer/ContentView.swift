@@ -19,6 +19,7 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        @Bindable var model = model
         ZStack {
             Sonna.paper.ignoresSafeArea()
             switch model.phase {
@@ -36,8 +37,8 @@ struct ContentView: View {
                 }
             case .working(let status): working(status)
             case .done(let analysis):
-                ResultView(analysis: analysis, details: details, hole: hole) {
-                    marking = MarkRequest(clip: analysis.input, start: analysis.impactSeconds)
+                ResultView(analysis: analysis, details: details, hole: hole, note: model.lineNote, markMissed: $model.markMissed) {
+                    marking = MarkRequest(clip: analysis.input, start: analysis.traced ? analysis.impactSeconds : model.mark)
                 } again: {
                     model.reset()
                 }
@@ -48,7 +49,7 @@ struct ContentView: View {
         .onChange(of: pick) { _, item in
             guard let item else { return }
             pick = nil
-            model.phase = .working("Loading the clip")
+            model.loading()
             Task {
                 if let clip = try? await item.loadTransferable(type: PickedClip.self) {
                     model.trace(clip.url)
@@ -188,43 +189,45 @@ struct ContentView: View {
     }
 
     private func working(_ status: String) -> some View {
-        VStack(spacing: 14) {
-            ProgressView().controlSize(.large).tint(Sonna.ink)
-            Text(status)
-                .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(Sonna.ink)
-                .multilineTextAlignment(.center)
-            Text("This takes a few seconds for a short clip.").sonnaBody()
+        VStack(spacing: 0) {
+            Spacer()
+            VStack(spacing: 14) {
+                ProgressView().controlSize(.large).tint(Sonna.ink)
+                Text(status)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(Sonna.ink)
+                    .multilineTextAlignment(.center)
+                Text("This takes a few seconds for a short clip.").sonnaBody()
+            }
+            .padding(.horizontal, 4)
+            Spacer()
+            // A putt or a chip has no flight to find, and the player knows it: no need to wait.
+            if model.canSkip {
+                Text("A putt or a chip? It goes in without a line, with the same hole, score and shot card.")
+                    .sonnaBody()
+                    .multilineTextAlignment(.center)
+                Button("Skip the line") { model.skipLine() }
+                    .buttonStyle(SonnaButtonStyle(variant: .soft))
+                    .padding(.top, 12)
+            }
         }
-        .padding(24)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 12)
     }
 
+    /// Only for a clip that cannot be read at all. A clip with no flight in it is not a
+    /// failure: it goes to the result screen without a line.
     private func failed(_ message: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Spacer()
-            Text("Not traced").sonnaLabel()
+            Text("Clip not opened").sonnaLabel()
             Text(message)
                 .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(Sonna.ink)
                 .padding(.top, 10)
-            if model.clip != nil {
-                Text("You can show the app where the shot is: find the strike in the clip and it will follow the ball from there.")
-                    .sonnaBody()
-                    .padding(.top, 12)
-            }
             Spacer()
-            if let clip = model.clip {
-                Button { marking = MarkRequest(clip: clip, start: model.mark) } label: {
-                    Label("Mark the strike yourself", systemImage: "scope")
-                }
+            Button("Try another clip") { model.reset() }
                 .buttonStyle(SonnaButtonStyle())
-                Button("Try another clip") { model.reset() }
-                    .buttonStyle(SonnaButtonStyle(variant: .quiet))
-                    .padding(.top, 4)
-            } else {
-                Button("Try another clip") { model.reset() }
-                    .buttonStyle(SonnaButtonStyle())
-            }
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 12)

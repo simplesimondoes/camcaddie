@@ -28,11 +28,26 @@ final class TraceModel {
     }
 
     var phase: Phase = .idle
-    /// The clip being worked on. Kept after a failed trace, so the strike can be marked by hand.
+    /// The clip being worked on.
     private(set) var clip: URL?
     /// Where the strike was last marked by hand, if it was.
     private(set) var mark: Double?
+    /// Why the clip on screen has no line, when one was looked for and not found.
+    private(set) var lineNote: String?
+    /// Set when a strike marked by hand found no ball either. Shown once, then cleared.
+    var markMissed = false
+    /// True while a clip is being loaded or looked at for the first time, when the
+    /// line can still be skipped: the player knows a putt when they have filmed one.
+    private(set) var canSkip = false
     @ObservationIgnored private var camera: KnownCamera?
+    /// The trace in hand. The engine works on one clip at a time, so the next waits for it.
+    @ObservationIgnored private var job: Task<TraceAnalysis, Error>?
+    /// Counts traces started, so one that was skipped or replaced is ignored when it ends.
+    @ObservationIgnored private var run = 0
+    /// Set when the line is skipped before the clip has finished loading.
+    @ObservationIgnored private var skipped = false
+    /// What was on screen before the strike was marked by hand, to go back to if that finds nothing.
+    @ObservationIgnored private var shown: TraceAnalysis?
 
     /// Copies a clip into the app's temporary folder so it outlives the picker.
     nonisolated static func importCopy(of source: URL) throws -> URL {
@@ -68,21 +83,64 @@ final class TraceModel {
 
     /// Traces `clip`. `camera` is set for clips recorded in the app, where the lens and tilt are known.
     /// With `near`, the strike is looked for around that time in the clip instead of by its sound alone.
+    ///
+    /// A clip with no flight in it is not a failure: a putt or a chip goes in without a line and
+    /// still gets the hole, the score and the shot card. Only a clip that cannot be read fails.
     func trace(_ clip: URL, camera: KnownCamera? = nil, near: Double? = nil) {
         self.clip = clip
         self.camera = camera
         mark = near
+        if near == nil { shown = nil }
+        if skipped { useUntraced(); return }
+        canSkip = near == nil
         phase = .working(near == nil ? "Finding the shot and following the ball" : "Following the ball from your mark")
+        run += 1
+        let mine = run, earlier = job
+        let work = Task.detached(priority: .userInitiated) {
+            _ = await earlier?.result
+            try Task.checkCancellation()
+            return try await analyzeClip(input: clip, camera: camera, near: near)
+        }
+        job = work
         Task {
-            do {
-                let analysis = try await Task.detached(priority: .userInitiated) {
-                    try await analyzeClip(input: clip, camera: camera, near: near)
-                }.value
+            let result = await work.result
+            guard mine == run else { return }
+            canSkip = false
+            switch result {
+            case .success(let analysis):
+                lineNote = nil
+                shown = analysis
                 phase = .done(analysis)
-            } catch {
-                phase = .failed(Self.explain(error, marked: near != nil))
+            case .failure(let error):
+                if near != nil { markMissed = true }
+                if near != nil, let shown {
+                    phase = .done(shown)
+                } else {
+                    await addUntraced(note: near == nil ? Self.explain(error) : lineNote)
+                }
             }
         }
+    }
+
+    /// Called when a clip starts loading from the photo library, before there is a file to trace.
+    func loading() {
+        skipped = false
+        lineNote = nil
+        canSkip = true
+        phase = .working("Loading the clip")
+    }
+
+    /// Leaves the line off the clip being loaded or looked at, without waiting for the trace.
+    func skipLine() {
+        canSkip = false
+        guard clip != nil else {
+            // Still loading: it goes straight in once it has.
+            skipped = true
+            return
+        }
+        run += 1
+        job?.cancel()
+        useUntraced()
     }
 
     /// Traces the same clip again, from a strike marked by hand.
@@ -91,23 +149,51 @@ final class TraceModel {
         trace(clip, camera: camera, near: time)
     }
 
+    /// Takes the clip as it is, with no line: a putt, a chip, or a shot the ball could not be
+    /// followed in. It still gets the hole, the score and the shot card.
+    func useUntraced() {
+        skipped = false
+        canSkip = false
+        phase = .working("Getting the clip ready")
+        Task { await addUntraced(note: nil) }
+    }
+
+    private func addUntraced(note: String?) async {
+        guard let clip else { return }
+        let mine = run
+        do {
+            let analysis = try await untracedClip(input: clip)
+            guard mine == run else { return }
+            lineNote = note
+            shown = analysis
+            phase = .done(analysis)
+        } catch {
+            guard mine == run else { return }
+            phase = .failed("This clip could not be opened.")
+        }
+    }
+
     func reset() {
+        run += 1
+        job?.cancel()
         // A clip added to a hole has been moved by now, and there is nothing left to remove.
         if let clip { try? FileManager.default.removeItem(at: clip) }
         clip = nil
         camera = nil
         mark = nil
+        lineNote = nil
+        markMissed = false
+        canSkip = false
+        skipped = false
+        shown = nil
         phase = .idle
     }
 
-    private static func explain(_ error: Error, marked: Bool) -> String {
+    /// Why a clip that was looked at has no line, said beside the offer to mark the strike by hand.
+    private static func explain(_ error: Error) -> String {
         let text = "\(error)"
-        if marked, text.contains("no ball track") || text.contains("could not fit") {
-            return "No ball was found leaving from that moment. Try the frame where the club meets the ball."
-        }
-        if text.contains("no ball track") { return "No shot found in this clip. It works best with the camera still, behind the player, and the ball in view." }
-        if text.contains("no audio") { return "This clip has no sound. The strike is found by its sound, so the clip needs its audio." }
-        if text.contains("too close to the start") { return "The shot is too close to the start of the clip. Leave a second or two before the swing." }
-        return "This clip could not be traced. (\(text))"
+        if text.contains("no audio") { return "This clip has no sound, and the strike is found by its sound." }
+        if text.contains("too close to the start") { return "The shot is too close to the start of the clip to follow. A second or two before the swing is enough." }
+        return "No ball flight was found in this clip."
     }
 }

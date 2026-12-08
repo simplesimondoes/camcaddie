@@ -177,10 +177,16 @@ struct ResultView: View {
     let analysis: TraceAnalysis
     @Bindable var details: ShotDetails
     let hole: HoleStore
+    /// Why the clip has no line, when one was looked for and not found.
+    var note: String? = nil
+    /// Set when a strike marked by hand found no ball: said once, then cleared.
+    @Binding var markMissed: Bool
     /// Opens the clip so the strike can be marked by hand.
     let mark: () -> Void
     let again: () -> Void
     @State private var replay: ReplayPlayer?
+    /// Off when the line is left off a traced shot.
+    @State private var lineOn = true
     @State private var showTracer = false
     @State private var wantsMark = false
     @State private var adding = false
@@ -192,12 +198,19 @@ struct ResultView: View {
     @State private var describing = false
     @State private var overlayPicture: CGImage?
 
+    /// The shot as it is shown, kept and shared: with its line, or with the line left off.
+    private var shown: TraceAnalysis {
+        var shown = analysis
+        shown.lineHidden = lineOn ? nil : true
+        return shown
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
                 if let replay {
                     PlayerLayerView(player: replay.player)
-                    TracerOverlay(analysis: analysis, player: replay.player, colour: details.colour(details.playing))
+                    TracerOverlay(analysis: shown, player: replay.player, colour: details.colour(details.playing))
                     if let overlayPicture {
                         Image(decorative: overlayPicture, scale: 1).resizable().allowsHitTesting(false)
                     }
@@ -215,13 +228,13 @@ struct ResultView: View {
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .contentShape(Rectangle())
             .onTapGesture { replay?.toggle() }
-            .accessibilityLabel("Replay of the traced shot")
+            .accessibilityLabel(shown.hasLine ? "Replay of the traced shot" : "Replay of the shot")
             .accessibilityAddTraits(.isButton)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.top, 8)
 
             if let replay {
-                TrimControl(replay: replay, window: replay.trimWindow(analysis), strike: analysis.impactSeconds)
+                TrimControl(replay: replay, window: replay.trimWindow(analysis), strike: analysis.traced ? analysis.impactSeconds : nil)
                     .padding(.top, 10)
                     .disabled(exporting || adding)
             }
@@ -244,7 +257,7 @@ struct ResultView: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Choose what is written over the video")
                 Button { showTracer = true } label: {
-                    SonnaRow(label: "Tracer details", value: String(format: "Strike at %.1f s", analysis.impactSeconds), opens: true)
+                    SonnaRow(label: "Tracer line", value: lineSummary, opens: true)
                 }
                 .buttonStyle(.plain)
             }
@@ -278,7 +291,11 @@ struct ResultView: View {
         .padding(.horizontal, 20)
         .padding(.bottom, 12)
         .onAppear {
-            if replay == nil { replay = ReplayPlayer(analysis: analysis) }
+            if replay == nil {
+                replay = ReplayPlayer(analysis: analysis)
+                // The club can be carried over from a clip that was discarded.
+                if analysis.traced, details.overlay.club == "Putter" { lineOn = false }
+            }
             // On a hole in progress the next shot number is already known.
             if !hole.shots.isEmpty { details.overlay.shot = hole.nextShot(for: details.playing) }
         }
@@ -291,7 +308,17 @@ struct ResultView: View {
         .sheet(isPresented: $showTracer, onDismiss: {
             // The marking screen opens once this sheet has gone, not on top of it.
             if wantsMark { wantsMark = false; mark() }
-        }) { tracerDetails.presentationDetents([.height(400)]) }
+        }) { tracerDetails.presentationDetents([.height(analysis.traced ? 460 : 360)]) }
+        .alert("No ball found from that mark", isPresented: $markMissed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Try the frame where the club meets the ball.")
+        }
+        .onChange(of: details.overlay.club) { before, club in
+            // A putt has no flight worth a line. The switch is still there to put it back.
+            guard analysis.traced else { return }
+            if club == "Putter" { lineOn = false } else if before == "Putter" { lineOn = true }
+        }
         .alert("The clip could not be added", isPresented: $keepFailed) { Button("OK", role: .cancel) {} }
         .onChange(of: details.overlay(for: details.playing), initial: true) { _, overlay in
             // Drawn by the same code as the exported clip, at about screen size.
@@ -301,22 +328,35 @@ struct ResultView: View {
         .alert("The clip could not be prepared", isPresented: $exportFailed) { Button("OK", role: .cancel) {} }
     }
 
-    /// How the tracer got on with this clip: useful when a line looks wrong, not needed otherwise.
+    private var lineSummary: String {
+        if !analysis.traced { return note == nil ? "None" : "None found" }
+        return lineOn ? String(format: "Strike at %.1f s", analysis.impactSeconds) : "Off"
+    }
+
+    /// The line's switch, and how the tracer got on with this clip: useful when a line
+    /// looks wrong, not needed otherwise. A clip with no trace is offered one.
     private var tracerDetails: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Tracer details").sonnaLabel()
+            Text("Tracer line").sonnaLabel()
                 .padding(.top, 28)
                 .padding(.bottom, 12)
-            Rectangle().fill(Sonna.line).frame(height: 1)
-            SonnaRow(label: "Strike found at", value: String(format: "%.2f s", analysis.impactSeconds))
-            SonnaRow(label: "Line drawn", value: analysis.fullFlight ? "Whole flight" : "Up to last sighting")
-            SonnaRow(label: "Ball followed", value: String(format: "%.1f s", analysis.trackedSeconds))
-            // Distance is only shown when the app recorded the clip and so knows the lens and tilt.
-            if analysis.cameraKnown, let carry = analysis.carryMetres {
-                SonnaRow(label: "Carry, estimated", value: String(format: "%.0f m", carry))
+            if analysis.traced {
+                LineToggle(isOn: $lineOn)
+                SonnaRow(label: "Strike found at", value: String(format: "%.2f s", analysis.impactSeconds))
+                SonnaRow(label: "Line drawn", value: !lineOn ? "Left off" : analysis.fullFlight ? "Whole flight" : "Up to last sighting")
+                SonnaRow(label: "Ball followed", value: String(format: "%.1f s", analysis.trackedSeconds))
+                // Distance is only shown when the app recorded the clip and so knows the lens and tilt.
+                if analysis.cameraKnown, let carry = analysis.carryMetres {
+                    SonnaRow(label: "Carry, estimated", value: String(format: "%.0f m", carry))
+                }
+            } else {
+                Rectangle().fill(Sonna.line).frame(height: 1)
+                Text((note.map { $0 + " " } ?? "") + "The clip goes into the video without a line. It still gets the hole, the score and the shot card.")
+                    .sonnaBody()
+                    .padding(.top, 14)
             }
             Spacer()
-            Text("Line starting at the wrong moment, or on the wrong shot?").sonnaBody()
+            Text(analysis.traced ? "Line starting at the wrong moment, or on the wrong shot?" : "Is there a shot in it that should have a line?").sonnaBody()
             Button {
                 wantsMark = true
                 showTracer = false
@@ -350,7 +390,7 @@ struct ResultView: View {
         adding = true
         Task {
             do {
-                try await hole.keep(analysis, range: replay.range, details: details)
+                try await hole.keep(shown, range: replay.range, details: details)
                 again()
             } catch {
                 keepFailed = true
@@ -363,10 +403,10 @@ struct ResultView: View {
     private func export() {
         guard let replay else { return }
         exporting = true
-        let analysis = analysis, range = replay.range
+        let analysis = shown, range = replay.range
         let overlay = details.overlay(for: details.playing), colour = details.colour(details.playing)
         Task {
-            let url = TraceModel.exportURL("traced-shot")
+            let url = TraceModel.exportURL(analysis.hasLine ? "traced-shot" : "shot")
             do {
                 try await Task.detached(priority: .userInitiated) {
                     try await exportClip(analysis, to: url, range: range, overlay: overlay, colour: colour)

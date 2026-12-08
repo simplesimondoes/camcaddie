@@ -2,7 +2,7 @@ import CamTraceKit
 import Foundation
 import Observation
 
-/// A traced shot kept for the hole video.
+/// A shot kept for the hole video: traced, or a clip that went in without a line.
 struct KeptShot: Codable, Identifiable {
     var id = UUID()
     /// Name of the clip inside the hole folder. The folder's path changes between launches, so only the name is kept.
@@ -96,12 +96,12 @@ final class HoleStore {
         var shown = range
         do {
             // Never less than the automatic cut, so a trim made too tight can be undone from the hole.
-            let usual = shotRange(analysis)
+            // A clip with no trace has no automatic cut: what was chosen is kept, with the margin.
+            let usual = analysis.traced ? shotRange(analysis) : range
             let from = min(range.lowerBound, usual.lowerBound) - Self.margin, to = max(range.upperBound, usual.upperBound) + Self.margin
             let cut = try await trimClip(analysis, keeping: from...to, to: Self.folder.appendingPathComponent(name))
-            let moved = analysis.impactSeconds - cut.impactSeconds
-            kept = cut
-            shown = (range.lowerBound - moved)...(range.upperBound - moved)
+            kept = cut.analysis
+            shown = (range.lowerBound - cut.shift)...(range.upperBound - cut.shift)
             try? FileManager.default.removeItem(at: analysis.input)
         } catch {
             // A clip that cannot be cut is kept whole.
@@ -122,6 +122,13 @@ final class HoleStore {
         next.toPin = nil
         next.shotLength = nil
         details.overlay = next
+    }
+
+    /// Puts the line on a kept shot, or takes it off. Only a traced shot has one to show.
+    func showLine(_ shot: KeptShot, _ on: Bool) {
+        guard let index = shots.firstIndex(where: { $0.id == shot.id }), shots[index].analysis.traced else { return }
+        shots[index].analysis.lineHidden = on ? nil : true
+        save()
     }
 
     /// Changes which part of a kept shot goes into the video.
