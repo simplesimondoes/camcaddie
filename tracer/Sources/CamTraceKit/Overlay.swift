@@ -234,6 +234,39 @@ private func paint(_ o: ShotOverlay, into ctx: CGContext, width W: CGFloat, heig
     return layout
 }
 
+/// Dims the frame and draws the result of the hole in the middle of it.
+/// `ctx` is a plain context over the frame, origin bottom left.
+func paintEndCard(_ card: FilmEndCard, into ctx: CGContext, width W: CGFloat, height H: CGFloat) {
+    let u = min(W, H) / 1080
+    let p = Painter(ctx: ctx, height: H)
+    let white = (r: 1.0, g: 1.0, b: 1.0)
+    ctx.setFillColor(red: 0, green: 0, blue: 0, alpha: 0.38)
+    ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
+
+    let cardW = min(W - 190 * u, 780 * u), left = (W - cardW) / 2
+    let band: CGFloat = card.heading.isEmpty ? 0 : 76 * u
+    var rows: [(Line, CGFloat)] = []
+    if !card.title.isEmpty { rows.append((Line(card.title, size: 112 * u, weight: 0.56, colour: white, tracking: -0.02, fit: cardW - 90 * u), 150 * u)) }
+    if !card.detail.isEmpty { rows.append((Line(card.detail, size: 42 * u, weight: 0.23, colour: white, fit: cardW - 90 * u), 62 * u)) }
+    if !card.total.isEmpty { rows.append((Line(card.total.uppercased(), size: 44 * u, weight: 0.4, colour: lime, tracking: 0.03, fit: cardW - 90 * u), 78 * u)) }
+    let padY = 26 * u
+    let cardH = band + rows.reduce(0) { $0 + $1.1 } + 2 * padY
+    let top = ((H - cardH) * 0.44).rounded()
+    p.box(CGRect(x: left, y: top, width: cardW, height: cardH), forest, alpha: 0.96, radius: 16 * u)
+    if band > 0 {
+        p.box(CGRect(x: left, y: top, width: cardW, height: band), lime, radius: 16 * u, corners: (true, true, false, false))
+        p.text(Line(card.heading.uppercased(), size: 34 * u, weight: 0.4, colour: ink, tracking: 0.04, fit: cardW - 60 * u), x: W / 2, midY: top + band / 2, centred: true)
+    }
+    var y = top + band + padY
+    for (line, room) in rows {
+        p.text(line, x: W / 2, midY: y + room / 2, centred: true)
+        y += room
+    }
+    if !card.watermark.isEmpty {
+        p.text(Line(card.watermark.uppercased(), size: 31 * u, weight: 0.4, colour: white, tracking: 0.03), x: W / 2, midY: top + cardH + 64 * u, centred: true)
+    }
+}
+
 private func overlayContext(width: Int, height: Int) -> CGContext? {
     CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
               space: CGColorSpace(name: CGColorSpace.sRGB)!,

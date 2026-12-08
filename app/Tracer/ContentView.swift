@@ -4,17 +4,31 @@ import SwiftUI
 
 struct ContentView: View {
     @State private var model = TraceModel()
+    @State private var details = ShotDetails()
+    @State private var hole = HoleStore()
     @State private var pick: PhotosPickerItem?
     @State private var showFiles = false
     @State private var showCamera = false
+    @State private var editing = false
+    @State private var marking: MarkRequest?
 
     var body: some View {
         ZStack {
             Sonna.paper.ignoresSafeArea()
             switch model.phase {
-            case .idle: start
+            case .idle:
+                if hole.shots.isEmpty && details.overlay.hole == nil {
+                    start
+                } else {
+                    HoleView(hole: hole, details: details) { sources(record: "Record shot \(hole.nextShot)") }
+                }
             case .working(let status): working(status)
-            case .done(let analysis): ResultView(analysis: analysis) { model.reset() }
+            case .done(let analysis):
+                ResultView(analysis: analysis, details: details, hole: hole) {
+                    marking = MarkRequest(clip: analysis.input, start: analysis.impactSeconds)
+                } again: {
+                    model.reset()
+                }
             case .failed(let message): failed(message)
             }
         }
@@ -33,6 +47,14 @@ struct ContentView: View {
         }
         .fullScreenCover(isPresented: $showCamera) {
             RecordView { url, camera in model.trace(url, camera: camera) }
+        }
+        .fullScreenCover(item: $marking) { request in
+            MarkStrikeView(request: request) { time in
+                marking = nil
+                model.retrace(near: time)
+            } cancel: {
+                marking = nil
+            }
         }
         .fileImporter(isPresented: $showFiles, allowedContentTypes: [.movie]) { result in
             guard case .success(let url) = result else { return }
@@ -61,13 +83,27 @@ struct ContentView: View {
                 tip("1", "Film from behind the player")
                 tip("2", "Keep the camera still, on a tripod if you can")
                 tip("3", "Leave the sound on: the strike is found by ear")
+                Button { editing = true } label: {
+                    SonnaRow(label: "Video details", value: details.summary, opens: true)
+                }
+                .buttonStyle(.plain)
             }
             .padding(.top, 28)
 
             Spacer()
 
+            sources(record: "Record a shot")
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 12)
+        .sheet(isPresented: $editing) { DetailsView(details: details) }
+    }
+
+    /// The three ways a clip gets in: the camera, the photo library, a file.
+    private func sources(record: String) -> some View {
+        VStack(spacing: 8) {
             Button { showCamera = true } label: {
-                Label("Record a shot", systemImage: "video.fill")
+                Label(record, systemImage: "video.fill")
             }
             .buttonStyle(SonnaButtonStyle())
             HStack(spacing: 8) {
@@ -80,10 +116,7 @@ struct ContentView: View {
                 }
                 .buttonStyle(SonnaButtonStyle(variant: .soft))
             }
-            .padding(.top, 8)
         }
-        .padding(.horizontal, 20)
-        .padding(.bottom, 12)
     }
 
     private func tip(_ number: String, _ text: String) -> some View {
@@ -124,9 +157,24 @@ struct ContentView: View {
                 .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(Sonna.ink)
                 .padding(.top, 10)
+            if model.clip != nil {
+                Text("You can show the app where the shot is: find the strike in the clip and it will follow the ball from there.")
+                    .sonnaBody()
+                    .padding(.top, 12)
+            }
             Spacer()
-            Button("Try another clip") { model.reset() }
+            if let clip = model.clip {
+                Button { marking = MarkRequest(clip: clip, start: model.mark) } label: {
+                    Label("Mark the strike yourself", systemImage: "scope")
+                }
                 .buttonStyle(SonnaButtonStyle())
+                Button("Try another clip") { model.reset() }
+                    .buttonStyle(SonnaButtonStyle(variant: .quiet))
+                    .padding(.top, 4)
+            } else {
+                Button("Try another clip") { model.reset() }
+                    .buttonStyle(SonnaButtonStyle())
+            }
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 12)

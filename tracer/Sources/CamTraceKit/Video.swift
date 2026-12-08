@@ -18,21 +18,49 @@ final class VideoReader {
     let height: Int
     let fps: Double
     let duration: Double
+    /// Delivered pixels per pixel of the clip: 1 unless the frames were asked for smaller.
+    let shrink: Double
 
     private init(asset: AVURLAsset, reader: AVAssetReader, videoOutput: AVAssetReaderOutput,
                  audioOutput: AVAssetReaderTrackOutput?, audioFormat: CMFormatDescription?,
-                 width: Int, height: Int, fps: Double, duration: Double) {
+                 width: Int, height: Int, fps: Double, duration: Double, shrink: Double) {
         self.asset = asset; self.reader = reader; self.videoOutput = videoOutput
         self.audioOutput = audioOutput; self.audioFormat = audioFormat
         self.width = width; self.height = height; self.fps = fps; self.duration = duration
+        self.shrink = shrink
     }
 
-    static func open(_ url: URL, audioPassthrough: Bool = false, from: Double? = nil, length: Double? = nil) async throws -> VideoReader {
+    /// With `maxShortSide`, frames of a larger clip arrive scaled down so their short side is that many pixels.
+    static func open(_ url: URL, audioPassthrough: Bool = false, from: Double? = nil, length: Double? = nil,
+                     maxShortSide: Int? = nil) async throws -> VideoReader {
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else {
             throw Err("no video track in \(url.lastPathComponent)")
         }
         let comp = try await AVMutableVideoComposition.videoComposition(withPropertiesOf: asset)
+        var shrink = 1.0
+        if let maxShortSide {
+            let full = comp.renderSize
+            let small = fittedSize(width: Int(full.width), height: Int(full.height), shortSide: maxShortSide)
+            if small.width < Int(full.width), let instruction = comp.instructions.first as? AVVideoCompositionInstruction,
+               let layer = instruction.layerInstructions.first {
+                // Scaling in the composition lets the decoder's own pipeline do the work.
+                var upright = CGAffineTransform.identity, end = CGAffineTransform.identity
+                var ramp = CMTimeRange()
+                if !layer.getTransformRamp(for: .zero, start: &upright, end: &end, timeRange: &ramp) {
+                    upright = try await track.load(.preferredTransform)
+                }
+                let kx = Double(small.width) / Double(full.width), ky = Double(small.height) / Double(full.height)
+                let scaled = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
+                scaled.setTransform(upright.concatenating(CGAffineTransform(scaleX: kx, y: ky)), at: .zero)
+                let whole = AVMutableVideoCompositionInstruction()
+                whole.timeRange = instruction.timeRange
+                whole.layerInstructions = [scaled]
+                comp.instructions = [whole]
+                comp.renderSize = CGSize(width: small.width, height: small.height)
+                shrink = kx
+            }
+        }
         let reader = try AVAssetReader(asset: asset)
         let out = AVAssetReaderVideoCompositionOutput(
             videoTracks: [track],
@@ -63,13 +91,37 @@ final class VideoReader {
         guard reader.startReading() else { throw reader.error ?? Err("cannot start reading") }
         return VideoReader(asset: asset, reader: reader, videoOutput: out, audioOutput: audioOut,
                            audioFormat: audioFmt, width: Int(comp.renderSize.width),
-                           height: Int(comp.renderSize.height), fps: fps > 0 ? fps : 30, duration: duration)
+                           height: Int(comp.renderSize.height), fps: fps > 0 ? fps : 30, duration: duration, shrink: shrink)
     }
 
     func nextFrame() -> (time: Double, sample: CMSampleBuffer, buffer: CVPixelBuffer)? {
         guard let s = videoOutput.copyNextSampleBuffer(), let pb = CMSampleBufferGetImageBuffer(s) else { return nil }
         return (CMSampleBufferGetPresentationTimeStamp(s).seconds, s, pb)
     }
+}
+
+/// Shared videos are 1080p: about a tenth the size of a 4K original, and what the feeds show anyway.
+let exportShortSide = 1080
+
+/// A size no bigger than `shortSide` on its short side, same shape, even numbers.
+func fittedSize(width: Int, height: Int, shortSide: Int) -> (width: Int, height: Int) {
+    let k = min(1, Double(shortSide) / Double(max(1, min(width, height))))
+    func even(_ v: Double) -> Int { max(2, Int((v / 2).rounded()) * 2) }
+    return k < 1 ? (even(Double(width) * k), even(Double(height) * k)) : (width, height)
+}
+
+/// How a shared video is compressed: HEVC where the device can, H.264 otherwise.
+func exportVideoSettings(width: Int, height: Int, fps: Double, for writer: AVAssetWriter) -> [String: Any] {
+    let pixels = Double(width * height)
+    let hevc: [String: Any] = [
+        AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: width, AVVideoHeightKey: height,
+        AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: Int(max(4_000_000, pixels * (fps > 40 ? 5 : 3.5)))],
+    ]
+    if writer.canApply(outputSettings: hevc, forMediaType: .video) { return hevc }
+    return [
+        AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
+        AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: Int(max(6_000_000, pixels * (fps > 40 ? 7.5 : 5.5)))],
+    ]
 }
 
 /// Luma plane (B + 2G + R) / 4 from a BGRA buffer.

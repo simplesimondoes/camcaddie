@@ -8,15 +8,26 @@ import SwiftUI
 @Observable
 final class ReplayPlayer {
     let player: AVPlayer
-    let range: ClosedRange<Double>
+    /// The part of the clip that loops, and that is shared or kept.
+    var range: ClosedRange<Double>
+    /// How long the whole clip is, once known.
+    private(set) var duration: Double?
     var isPlaying = true
     @ObservationIgnored private var observer: Any?
+    @ObservationIgnored private var previewing = false
+    @ObservationIgnored private var seeking = false
+    @ObservationIgnored private var wanted: Double?
 
-    init(analysis: TraceAnalysis) {
+    init(analysis: TraceAnalysis, range: ClosedRange<Double>? = nil) {
         let asset = AVURLAsset(url: analysis.input)
         let item = AVPlayerItem(asset: asset)
         player = AVPlayer(playerItem: item)
-        range = max(0, analysis.impactSeconds - 2.5)...(analysis.lineEnd + 2)
+        self.range = range ?? shotRange(analysis)
+        Task {
+            guard let length = try? await asset.load(.duration).seconds, length.isFinite, length > 0 else { return }
+            duration = length
+            if self.range.upperBound > length { self.range = min(self.range.lowerBound, length)...length }
+        }
         // iPhone clips are HDR and the shared clip is not. Showing the replay in
         // standard colour keeps it looking like what gets posted.
         Task {
@@ -26,12 +37,11 @@ final class ReplayPlayer {
             composition.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
             item.videoComposition = composition
         }
-        let end = range.upperBound
         observer = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 20), queue: .main) { [weak self] time in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self, !self.previewing else { return }
                 let atEnd = self.player.currentItem.map { $0.duration.isNumeric && time >= $0.duration - CMTime(value: 1, timescale: 10) } ?? false
-                if time.seconds >= end || atEnd { self.restart() }
+                if time.seconds >= self.range.upperBound || atEnd { self.restart() }
             }
         }
         restart()
@@ -41,6 +51,38 @@ final class ReplayPlayer {
         player.seek(to: CMTime(seconds: range.lowerBound, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             Task { @MainActor in if self?.isPlaying == true { self?.player.play() } }
         }
+    }
+
+    /// Holds the replay on the frame at `time`, while an end of the trim is being dragged.
+    func preview(at time: Double) {
+        previewing = true
+        player.pause()
+        if seeking { wanted = time; return }
+        seeking = true
+        player.seek(to: CMTime(seconds: time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.seeking = false
+                if let next = self.wanted {
+                    self.wanted = nil
+                    if self.previewing, next != time { self.preview(at: next) }
+                }
+            }
+        }
+    }
+
+    /// Goes back to looping, from the start of the trimmed part.
+    func endPreview() {
+        previewing = false
+        wanted = nil
+        restart()
+    }
+
+    /// The stretch of the clip a trim bar covers: the shot, with room either side to widen it.
+    func trimWindow(_ analysis: TraceAnalysis) -> ClosedRange<Double> {
+        let end = duration ?? max(range.upperBound, analysis.lineEnd + 2)
+        let from = max(0, min(analysis.impactSeconds - 10, range.lowerBound))
+        return from...max(from + 1, min(end, max(analysis.lineEnd + 10, range.upperBound)))
     }
 
     func toggle() {
@@ -116,12 +158,19 @@ struct SharedClip: Identifiable {
 
 struct ResultView: View {
     let analysis: TraceAnalysis
+    @Bindable var details: ShotDetails
+    let hole: HoleStore
+    /// Opens the clip so the strike can be marked by hand.
+    let mark: () -> Void
     let again: () -> Void
     @State private var replay: ReplayPlayer?
+    @State private var showTracer = false
+    @State private var wantsMark = false
+    @State private var adding = false
+    @State private var keepFailed = false
     @State private var exporting = false
     @State private var shared: SharedClip?
     @State private var exportFailed = false
-    @State private var details = ShotDetails()
     @State private var editing = false
     @State private var overlayPicture: CGImage?
 
@@ -153,43 +202,66 @@ struct ResultView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.top, 8)
 
+            if let replay {
+                TrimControl(replay: replay, window: replay.trimWindow(analysis), strike: analysis.impactSeconds)
+                    .padding(.top, 10)
+                    .disabled(exporting || adding)
+            }
+
             VStack(spacing: 0) {
                 Rectangle().fill(Sonna.line).frame(height: 1)
                 Button { editing = true } label: {
-                    SonnaRow(label: "Hole, score and shot", value: details.summary, opens: true)
+                    SonnaRow(label: "Video details", value: details.summary, opens: true)
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint("Choose what is written over the clip")
-                SonnaRow(label: "Tracer", value: analysis.fullFlight ? "Whole flight" : "Up to last sighting")
-                SonnaRow(label: "Ball followed", value: String(format: "%.1f s", analysis.trackedSeconds))
-                // Distance is only shown when the app recorded the clip and so knows the lens and tilt.
-                if analysis.cameraKnown, let carry = analysis.carryMetres {
-                    SonnaRow(label: "Carry, estimated", value: String(format: "%.0f m", carry))
+                .accessibilityHint("Choose what is written over the video")
+                Button { showTracer = true } label: {
+                    SonnaRow(label: "Tracer details", value: String(format: "Strike at %.1f s", analysis.impactSeconds), opens: true)
                 }
+                .buttonStyle(.plain)
             }
-            .padding(.top, 14)
+            .padding(.top, 10)
 
-            Button(action: export) {
-                if exporting {
-                    HStack(spacing: 10) { ProgressView().tint(Sonna.paper); Text("Preparing the clip") }
-                } else {
-                    Label("Share or save", systemImage: "square.and.arrow.up")
+            HStack(spacing: 8) {
+                Button(action: keep) {
+                    if adding {
+                        HStack(spacing: 8) { ProgressView().tint(Sonna.signalInk); Text("Adding") }
+                    } else {
+                        Text(hole.shots.isEmpty ? "Add to hole video" : "Add as shot \(details.overlay.shot ?? hole.nextShot)")
+                    }
                 }
+                .buttonStyle(SonnaButtonStyle(variant: .signal))
+                Button(action: export) {
+                    if exporting {
+                        HStack(spacing: 8) { ProgressView().tint(Sonna.paper); Text("Preparing") }
+                    } else {
+                        Text("Share or save")
+                    }
+                }
+                .buttonStyle(SonnaButtonStyle())
             }
-            .buttonStyle(SonnaButtonStyle())
-            .disabled(exporting)
-            .padding(.top, 14)
-            Button("Trace another clip", action: again)
+            .disabled(exporting || adding)
+            .padding(.top, 12)
+            Button(hole.shots.isEmpty ? "Trace another clip" : "Discard this clip", action: again)
                 .buttonStyle(SonnaButtonStyle(variant: .quiet))
-                .disabled(exporting)
+                .disabled(exporting || adding)
                 .padding(.top, 4)
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 12)
-        .onAppear { if replay == nil { replay = ReplayPlayer(analysis: analysis) } }
+        .onAppear {
+            if replay == nil { replay = ReplayPlayer(analysis: analysis) }
+            // On a hole in progress the next shot number is already known.
+            if !hole.shots.isEmpty { details.overlay.shot = hole.nextShot }
+        }
         .onDisappear { replay?.stop() }
         .sheet(item: $shared) { clip in ActivityView(url: clip.url) }
         .sheet(isPresented: $editing) { DetailsView(details: details) }
+        .sheet(isPresented: $showTracer, onDismiss: {
+            // The marking screen opens once this sheet has gone, not on top of it.
+            if wantsMark { wantsMark = false; mark() }
+        }) { tracerDetails.presentationDetents([.height(400)]) }
+        .alert("The clip could not be added", isPresented: $keepFailed) { Button("OK", role: .cancel) {} }
         .onChange(of: details.overlay, initial: true) { _, overlay in
             // Drawn by the same code as the exported clip, at about screen size.
             let k = max(1, analysis.width / 1080)
@@ -198,13 +270,60 @@ struct ResultView: View {
         .alert("The clip could not be prepared", isPresented: $exportFailed) { Button("OK", role: .cancel) {} }
     }
 
+    /// How the tracer got on with this clip: useful when a line looks wrong, not needed otherwise.
+    private var tracerDetails: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Tracer details").sonnaLabel()
+                .padding(.top, 28)
+                .padding(.bottom, 12)
+            Rectangle().fill(Sonna.line).frame(height: 1)
+            SonnaRow(label: "Strike found at", value: String(format: "%.2f s", analysis.impactSeconds))
+            SonnaRow(label: "Line drawn", value: analysis.fullFlight ? "Whole flight" : "Up to last sighting")
+            SonnaRow(label: "Ball followed", value: String(format: "%.1f s", analysis.trackedSeconds))
+            // Distance is only shown when the app recorded the clip and so knows the lens and tilt.
+            if analysis.cameraKnown, let carry = analysis.carryMetres {
+                SonnaRow(label: "Carry, estimated", value: String(format: "%.0f m", carry))
+            }
+            Spacer()
+            Text("Line starting at the wrong moment, or on the wrong shot?").sonnaBody()
+            Button {
+                wantsMark = true
+                showTracer = false
+            } label: {
+                Label("Mark the strike yourself", systemImage: "scope")
+            }
+            .buttonStyle(SonnaButtonStyle(variant: .soft))
+            .padding(.top, 10)
+            .padding(.bottom, 12)
+        }
+        .padding(.horizontal, 20)
+        .background(Sonna.paper.ignoresSafeArea())
+    }
+
+    /// Puts this shot, as trimmed, into the hole video and goes back to the hole.
+    private func keep() {
+        guard let replay else { return }
+        replay.stop()
+        if details.overlay.shot == nil { details.overlay.shot = hole.nextShot }
+        adding = true
+        Task {
+            do {
+                try await hole.keep(analysis, range: replay.range, details: details)
+                again()
+            } catch {
+                keepFailed = true
+            }
+            adding = false
+        }
+    }
+
     /// Burns the tracer and the on-screen details into the looped part of the clip, then opens the share sheet.
     private func export() {
         guard let replay else { return }
         exporting = true
         let analysis = analysis, range = replay.range, overlay = details.overlay
         Task {
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("traced-shot-\(Int(Date().timeIntervalSince1970)).mp4")
+            let url = TraceModel.exportURL("traced-shot")
             do {
                 try await Task.detached(priority: .userInitiated) {
                     try await exportClip(analysis, to: url, range: range, overlay: overlay)

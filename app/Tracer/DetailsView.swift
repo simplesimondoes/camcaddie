@@ -28,13 +28,14 @@ final class ShotDetails {
         overlay = saved
     }
 
-    /// One line for the result screen, such as "Hole 7, 8 iron".
+    /// One line for the result screen, such as "Hole 7 · Shot 2 · 8 iron".
     var summary: String {
         var parts: [String] = []
         if let hole = overlay.hole { parts.append("Hole \(hole)") }
+        if let shot = overlay.shot { parts.append("Shot \(shot)") }
         if !overlay.club.isEmpty { parts.append(overlay.club) }
         if parts.isEmpty, !overlay.course.isEmpty { parts.append(overlay.course) }
-        return parts.isEmpty ? "Add" : parts.joined(separator: ", ")
+        return parts.isEmpty ? "Add" : parts.joined(separator: " \u{00B7} ")
     }
 
     func clear() {
@@ -111,7 +112,7 @@ struct DetailsView: View {
             }
             .scrollDismissesKeyboard(.immediately)
             .tint(Sonna.ink)
-            .navigationTitle("On the clip")
+            .navigationTitle("Video details")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.bold) }

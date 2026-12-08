@@ -19,7 +19,8 @@ func usage() -> Never {
     camtrace synth <out.mov> [--truth truth.json] [--speed m/s] [--launch deg] [--azimuth deg] [--lift k] [--curve k] [--seed n]
     camtrace trace <clip> [--out traced.mp4] [--json analysis.json] [--poster frame.png] [--overlay overlay.json]
     camtrace render <clip> --json analysis.json [--out traced.mp4] [--overlay overlay.json] [--from s] [--length s]
-                          [--impact seconds] [--horizon 0..1] [--landing x,y] [--fov deg] [--distance m]
+    camtrace film <film.json> [--out film.mp4]
+                          [--impact seconds] [--near seconds] [--horizon 0..1] [--landing x,y] [--fov deg] [--distance m]
                           [--truth truth.json] [--vision] [--debug]
     """)
     exit(2)
@@ -90,6 +91,8 @@ func trackBall(impact: Impact) async throws -> Tracking {
         frames.append((fr.time, findCandidates(luma: luma, bg: bg, w: W, h: H, thrMap: thrMap, maxArea: Int(1500 * scale * scale))))
     }
     src.reader.cancelReading()
+    // A strike marked in the clip's last moments leaves no frames to follow a ball through.
+    guard !bg.isEmpty, frames.count >= 3 else { throw Err("impact is too close to the end of the clip") }
     let resting = vanished(findRestingBalls(bg: bg, w: W, h: H, scale: scale), bg: bg, later: later, w: W, h: H)
     print("resting balls that vanished at impact: \(resting.count)" + (resting.count <= 60 ? " " + resting.map { String(format: "(%.0f,%.0f r%.1f)", $0.x, $0.y, (Double($0.area) / .pi).squareRoot()) }.joined(separator: " ") : ""))
     if flag("--dump") {
@@ -125,6 +128,13 @@ func trace() async throws -> Analysis {
     var candidates: [Impact]
     if let s = opt("--impact"), let v = Double(s) {
         candidates = [Impact(time: v, strength: 0, source: "manual")]
+    } else if let s = opt("--near"), let v = Double(s) {
+        // A strike marked by hand is good to a few frames. A sound close to the mark pins
+        // it down exactly; without one, the mark and its neighbours are tried. Late is
+        // tried before early: a mark a little after the strike still finds the ball, one
+        // well before it does not.
+        let heard = ((try? await impactCandidates(url: target, limit: 12)) ?? []).filter { abs($0.time - v) <= 0.35 }
+        candidates = Array(heard.prefix(2)) + [0, 0.05, 0.10, -0.05].map { Impact(time: max(0, v + $0), strength: 0, source: "manual") }
     } else {
         candidates = try await impactCandidates(url: target)
         if candidates.isEmpty { throw Err("no audio track to find the strike in; pass --impact <seconds>") }
@@ -143,6 +153,9 @@ func trace() async throws -> Analysis {
     }
     if let f = fallback, !((picked?.1.chain.count ?? 0) >= 8 && picked?.1.origin != nil) { picked = f }
     guard let (impact, tr) = picked, !tr.chain.isEmpty else { throw Err("no ball track found after any candidate impact") }
+    // A strike marked by hand has no sound to vouch for it, so a few stray points are not
+    // enough: better to say nothing was found than to draw a line on a practice swing.
+    if opt("--near") != nil, tr.chain.count < 8 { throw Err("no ball track found near the marked strike") }
     print(String(format: "impact: %.3fs (%@)", impact.time, impact.source))
     tr.log.forEach { print($0) }
     let W = tr.W, H = tr.H, fps = tr.fps, factor = tr.factor, scale = tr.scale, bg = tr.bg
@@ -397,6 +410,37 @@ public func camtraceMain(_ arguments: [String]) async -> Int32 {
             try await render(input: target, output: URL(fileURLWithPath: opt("--out") ?? "traced.mp4"), flight: a.flight, debugPoints: [],
                              poster: opt("--poster").map { URL(fileURLWithPath: $0) },
                              from: opt("--from").flatMap(Double.init), length: opt("--length").flatMap(Double.init), overlay: try overlayOption())
+        case "film":
+            // camtrace film <film.json> --out film.mp4
+            // film.json: {"shots": [{"clip": path, "analysis": path, "from": s, "length": s, "overlay": {...}}], "endCard": {...}}
+            struct Spec: Decodable {
+                struct Shot: Decodable { var clip: String; var analysis: String; var from: Double?; var length: Double?; var overlay: ShotOverlay? }
+                var shots: [Shot]
+                var endCard: FilmEndCard?
+            }
+            let spec = try JSONDecoder().decode(Spec.self, from: Data(contentsOf: target))
+            var shots: [FilmShot] = []
+            for s in spec.shots {
+                let a = try JSONDecoder().decode(Analysis.self, from: Data(contentsOf: URL(fileURLWithPath: s.analysis)))
+                let t = traceAnalysis(a, input: URL(fileURLWithPath: s.clip), cameraKnown: false)
+                let whole = shotRange(t)
+                let start = s.from ?? whole.lowerBound
+                shots.append(FilmShot(analysis: t, range: start...(s.length.map { start + $0 } ?? whole.upperBound), overlay: s.overlay))
+            }
+            try await exportFilm(shots, endCard: spec.endCard, to: URL(fileURLWithPath: opt("--out") ?? "film.mp4"))
+        case "trim":
+            // camtrace trim <clip> --json analysis.json --from s --to s --out cut.mov --json-out cut.json
+            guard let j = opt("--json") else { usage() }
+            var a = try JSONDecoder().decode(Analysis.self, from: Data(contentsOf: URL(fileURLWithPath: j)))
+            let t = traceAnalysis(a, input: target, cameraKnown: false)
+            let whole = shotRange(t)
+            let from = opt("--from").flatMap(Double.init) ?? whole.lowerBound, to = opt("--to").flatMap(Double.init) ?? whole.upperBound
+            let cut = try await trimClip(t, keeping: from...to, to: URL(fileURLWithPath: opt("--out") ?? "cut.mov"))
+            let moved = t.impactSeconds - cut.impactSeconds
+            a.impact.time -= moved; a.flight.t0 -= moved
+            a.tracked = a.tracked.map { TrackPoint(t: $0.t - moved, x: $0.x, y: $0.y) }
+            if let o = opt("--json-out") { try JSONEncoder().encode(a).write(to: URL(fileURLWithPath: o)) }
+            print(String(format: "kept %.2f s to %.2f s; times moved by %.3f s", from, to, moved))
         case "onsets":
             if let i = try await detectImpact(url: target) { print(String(format: "picked %.3fs", i.time)) }
         case "still":
@@ -433,8 +477,9 @@ public struct KnownCamera: Sendable {
 }
 
 /// A traced shot: where the line goes over time, plus what the app shows about it.
-public struct TraceAnalysis: Sendable {
-    public let input: URL
+public struct TraceAnalysis: Codable, Sendable {
+    /// The clip. It can be changed when the clip is moved, as long as the picture is the same.
+    public var input: URL
     /// Size of the clip as it plays, upright, in pixels. Line points are in these pixels.
     public let width: Int
     public let height: Int
@@ -452,6 +497,15 @@ public struct TraceAnalysis: Sendable {
     public let lineEnd: Double
     let flight: Flight
 
+    /// The same shot in a copy of the clip that starts `seconds` later than this one did.
+    func moved(to clip: URL, earlierBy seconds: Double) -> TraceAnalysis {
+        var flight = flight
+        flight.t0 -= seconds
+        return TraceAnalysis(input: clip, width: width, height: height, impactSeconds: impactSeconds - seconds,
+                             trackedSeconds: trackedSeconds, fullFlight: fullFlight, carryMetres: carryMetres, apexMetres: apexMetres,
+                             cameraKnown: cameraKnown, lineStart: lineStart - seconds, lineEnd: lineEnd - seconds, flight: flight)
+    }
+
     /// The line as it stands at clip time `time`: empty before the strike, the whole flight after landing.
     public func line(at time: Double) -> [CGPoint] {
         let tau = min(time - flight.t0, flight.landing)
@@ -465,14 +519,24 @@ public struct TraceAnalysis: Sendable {
 }
 
 /// Finds the shot in `input` and works out the tracer line. Nothing is written.
-public func analyzeClip(input: URL, camera: KnownCamera? = nil) async throws -> TraceAnalysis {
+/// With `near`, the strike is looked for around that clip time (marked by hand) instead of by its sound alone.
+public func analyzeClip(input: URL, camera: KnownCamera? = nil, near: Double? = nil) async throws -> TraceAnalysis {
     target = input
     args = camera.map { ["--focal-px", String($0.focalPixels), "--pitch", String($0.pitchDegrees)] } ?? []
-    let a = try await trace()
-    return TraceAnalysis(input: input, width: a.width, height: a.height, impactSeconds: a.impact.time,
-                         trackedSeconds: a.trackedSeconds, fullFlight: a.flight.model == "physics",
-                         carryMetres: a.flight.carry, apexMetres: a.flight.apex, cameraKnown: camera != nil,
-                         lineStart: a.flight.t0, lineEnd: a.flight.t0 + a.flight.landing, flight: a.flight)
+    if let near { args += ["--near", String(near)] }
+    return traceAnalysis(try await trace(), input: input, cameraKnown: camera != nil)
+}
+
+/// The clip time of the sharpest sound in `input`, a first guess at the strike. Nil for a silent clip.
+public func strikeGuess(input: URL) async -> Double? {
+    (try? await impactCandidates(url: input, limit: 1))?.first?.time
+}
+
+func traceAnalysis(_ a: Analysis, input: URL, cameraKnown: Bool) -> TraceAnalysis {
+    TraceAnalysis(input: input, width: a.width, height: a.height, impactSeconds: a.impact.time,
+                  trackedSeconds: a.trackedSeconds, fullFlight: a.flight.model == "physics",
+                  carryMetres: a.flight.carry, apexMetres: a.flight.apex, cameraKnown: cameraKnown,
+                  lineStart: a.flight.t0, lineEnd: a.flight.t0 + a.flight.landing, flight: a.flight)
 }
 
 /// Writes the clip with the tracer burned in, original sound kept.

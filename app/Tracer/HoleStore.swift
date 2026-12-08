@@ -1,0 +1,170 @@
+import CamTraceKit
+import Foundation
+import Observation
+
+/// A traced shot kept for the hole video.
+struct KeptShot: Codable, Identifiable {
+    var id = UUID()
+    /// Name of the clip inside the hole folder. The folder's path changes between launches, so only the name is kept.
+    var file: String
+    var analysis: TraceAnalysis
+    var shot: Int
+    var club: String
+    var toPin: Int?
+    /// The part of the kept clip that goes into the video, in seconds. Missing in holes saved before trimming existed.
+    var start: Double?
+    var end: Double?
+
+    var range: ClosedRange<Double> {
+        let whole = shotRange(analysis)
+        let from = start ?? whole.lowerBound
+        return from...max(from + 0.5, end ?? whole.upperBound)
+    }
+
+    var seconds: Double { range.upperBound - range.lowerBound }
+}
+
+/// The shots filmed on the current hole, kept on disk so a hole survives the app
+/// being closed between shots.
+@MainActor
+@Observable
+final class HoleStore {
+    private(set) var shots: [KeptShot] = []
+
+    private static var folder: URL {
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("hole", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private static var index: URL { folder.appendingPathComponent("hole.json") }
+
+    init() {
+        guard let data = try? Data(contentsOf: Self.index), let saved = try? JSONDecoder().decode([KeptShot].self, from: data) else { return }
+        shots = saved.compactMap { shot in
+            var shot = shot
+            let clip = Self.folder.appendingPathComponent(shot.file)
+            guard FileManager.default.fileExists(atPath: clip.path) else { return nil }
+            shot.analysis.input = clip
+            return shot
+        }
+    }
+
+    var nextShot: Int { (shots.last?.shot ?? 0) + 1 }
+
+    /// Seconds kept either side of the shot, so the trim can still be widened a little later.
+    private static let margin = 2.0
+
+    /// Keeps the traced shot for the hole video and notes which shot it was. Only the
+    /// trimmed part of the clip is stored, with a little either side: a whole 4K clip
+    /// is hundreds of megabytes.
+    func keep(_ analysis: TraceAnalysis, range: ClosedRange<Double>, details: ShotDetails) async throws {
+        let id = UUID().uuidString
+        var name = id + ".mov"
+        var kept = analysis
+        var shown = range
+        do {
+            // Never less than the automatic cut, so a trim made too tight can be undone from the hole.
+            let usual = shotRange(analysis)
+            let from = min(range.lowerBound, usual.lowerBound) - Self.margin, to = max(range.upperBound, usual.upperBound) + Self.margin
+            let cut = try await trimClip(analysis, keeping: from...to, to: Self.folder.appendingPathComponent(name))
+            let moved = analysis.impactSeconds - cut.impactSeconds
+            kept = cut
+            shown = (range.lowerBound - moved)...(range.upperBound - moved)
+            try? FileManager.default.removeItem(at: analysis.input)
+        } catch {
+            // A clip that cannot be cut is kept whole.
+            name = id + "." + (analysis.input.pathExtension.isEmpty ? "mov" : analysis.input.pathExtension)
+            let clip = Self.folder.appendingPathComponent(name)
+            try? FileManager.default.removeItem(at: clip)
+            try FileManager.default.moveItem(at: analysis.input, to: clip)
+            kept.input = clip
+        }
+        let number = details.overlay.shot ?? nextShot
+        shots.append(KeptShot(file: name, analysis: kept, shot: number, club: details.overlay.club, toPin: details.overlay.toPin,
+                              start: shown.lowerBound, end: shown.upperBound))
+        save()
+        // Ready for the next one: the number moves on, the distance no longer applies.
+        details.overlay.shot = number + 1
+        details.overlay.toPin = nil
+    }
+
+    /// Changes which part of a kept shot goes into the video.
+    func trim(_ shot: KeptShot, to range: ClosedRange<Double>) {
+        guard let index = shots.firstIndex(where: { $0.id == shot.id }) else { return }
+        shots[index].start = range.lowerBound
+        shots[index].end = range.upperBound
+        save()
+    }
+
+    func remove(_ shot: KeptShot) {
+        try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(shot.file))
+        shots.removeAll { $0.id == shot.id }
+        save()
+    }
+
+    func clear() {
+        for shot in shots { try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(shot.file)) }
+        shots = []
+        save()
+    }
+
+    /// The shots as the film maker wants them, each with the hole's details and its own shot card.
+    func filmShots(details: ShotOverlay) -> [FilmShot] {
+        shots.map { kept in
+            var overlay = details
+            overlay.shot = kept.shot
+            overlay.club = kept.club
+            overlay.toPin = kept.toPin
+            return FilmShot(analysis: kept.analysis, range: kept.range, overlay: overlay)
+        }
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(shots) { try? data.write(to: Self.index, options: .atomic) }
+    }
+}
+
+extension ShotOverlay {
+    /// "+2", "E" or "−1".
+    static func scoreText(_ score: Int) -> String {
+        score == 0 ? "E" : score > 0 ? "+\(score)" : "\u{2212}\(-score)"
+    }
+
+    /// The card that closes the hole video, for a hole that took `strokes`.
+    func endCard(strokes: Int) -> FilmEndCard {
+        var card = FilmEndCard()
+        var heading: [String] = []
+        if let hole { heading.append("Hole \(hole)") }
+        if let par { heading.append("Par \(par)") }
+        card.heading = heading.joined(separator: " \u{00B7} ")
+        let count = strokes == 1 ? "1 shot" : "\(strokes) shots"
+        if let par {
+            card.title = holeResultName(strokes: strokes, par: par)
+            card.detail = count
+            if let score = scoreToPar {
+                var total = Self.scoreText(score + strokes - par)
+                if let played = through.map({ $0 + 1 }) ?? hole { total += " through \(played)" }
+                card.total = total
+            }
+        } else {
+            card.title = count
+        }
+        card.watermark = watermark
+        return card
+    }
+
+    /// The details as they stand on the next tee, after a hole that took `strokes`.
+    func advanced(strokes: Int) -> ShotOverlay {
+        var next = self
+        if let par, let score = scoreToPar { next.scoreToPar = score + strokes - par }
+        if let through { next.through = min(18, through + 1) }
+        if let hole { next.hole = hole < 18 ? hole + 1 : hole }
+        next.par = nil
+        next.holeLength = nil
+        next.shot = 1
+        next.club = ""
+        next.toPin = nil
+        return next
+    }
+}

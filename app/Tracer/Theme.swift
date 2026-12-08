@@ -50,17 +50,26 @@ extension Text {
     }
 }
 
-/// `Button2026`: a 52-point pill. Primary is filled ink, soft is a tinted fill, quiet has no fill or border.
+/// `Button2026`: a 52-point pill. Primary is filled ink, signal is the lime accent, soft is a tinted fill, quiet has no fill or border.
 struct SonnaButtonStyle: ButtonStyle {
-    enum Variant { case primary, soft, quiet }
+    enum Variant { case primary, signal, soft, quiet }
     var variant: Variant = .primary
+
+    private var fill: Color {
+        switch variant {
+        case .primary: Sonna.ink
+        case .signal: Sonna.signal
+        case .soft: Sonna.paperSoft
+        case .quiet: .clear
+        }
+    }
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 15, weight: .bold))
             .frame(maxWidth: .infinity, minHeight: 52)
-            .foregroundStyle(variant == .primary ? Sonna.paper : Sonna.ink)
-            .background(variant == .primary ? Sonna.ink : variant == .soft ? Sonna.paperSoft : Color.clear, in: Capsule())
+            .foregroundStyle(variant == .primary ? Sonna.paper : variant == .signal ? Sonna.signalInk : Sonna.ink)
+            .background(fill, in: Capsule())
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }

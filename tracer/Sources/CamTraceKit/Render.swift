@@ -9,15 +9,12 @@ import UniformTypeIdentifiers
 /// audio is copied across untouched.
 func render(input: URL, output: URL, flight: Flight, debugPoints: [TrackPoint], poster: URL?,
             from: Double? = nil, length: Double? = nil, overlay: ShotOverlay? = nil) async throws {
-    let src = try await VideoReader.open(input, audioPassthrough: true, from: from, length: length)
+    let src = try await VideoReader.open(input, audioPassthrough: true, from: from, length: length, maxShortSide: exportShortSide)
     let W = src.width, H = src.height
     let pieces = overlay.map { overlayPieces($0, width: W, height: H) } ?? []
     try? FileManager.default.removeItem(at: output)
     let writer = try AVAssetWriter(outputURL: output, fileType: .mp4)
-    let vIn = AVAssetWriterInput(mediaType: .video, outputSettings: [
-        AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: W, AVVideoHeightKey: H,
-        AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: max(8_000_000, W * H * 8)],
-    ])
+    let vIn = AVAssetWriterInput(mediaType: .video, outputSettings: exportVideoSettings(width: W, height: H, fps: src.fps, for: writer))
     let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: vIn, sourcePixelBufferAttributes: [
         kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
         kCVPixelBufferWidthKey as String: W, kCVPixelBufferHeightKey as String: H,
@@ -32,7 +29,9 @@ func render(input: URL, output: URL, flight: Flight, debugPoints: [TrackPoint], 
     // A trimmed export starts its timeline where the cut starts.
     writer.startSession(atSourceTime: CMTime(seconds: max(0, from ?? 0), preferredTimescale: 600))
 
-    let scale = Double(min(W, H)) / 1080
+    // The line is worked out in the clip's own pixels; `shrink` takes it to the smaller frame.
+    let shrink = src.shrink
+    let scale = Double(min(W, H)) / 1080 / shrink
     let space = CGColorSpace(name: CGColorSpace.sRGB)!
     let info = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
     let posterTau = flight.landing + 0.25
@@ -59,21 +58,8 @@ func render(input: URL, output: URL, flight: Flight, debugPoints: [TrackPoint], 
             if let ctx = CGContext(data: dBase, width: W, height: H, bitsPerComponent: 8, bytesPerRow: dStride, space: space, bitmapInfo: info) {
                 ctx.saveGState()
                 ctx.translateBy(x: 0, y: CGFloat(H)); ctx.scaleBy(x: 1, y: -1)
-                if tau > 0 {
-                    let end = min(tau, flight.landing)
-                    let path = CGMutablePath()
-                    var u = 0.0
-                    let p0 = flight.pos(0)
-                    path.move(to: CGPoint(x: p0.x, y: p0.y))
-                    while u < end { u = min(end, u + 1.0 / 240); let p = flight.pos(u); path.addLine(to: CGPoint(x: p.x, y: p.y)) }
-                    ctx.setLineCap(.round); ctx.setLineJoin(.round)
-                    for stroke in tracerStrokes {
-                        ctx.addPath(path)
-                        ctx.setLineWidth(stroke.width * scale)
-                        ctx.setStrokeColor(red: stroke.red, green: stroke.green, blue: stroke.blue, alpha: stroke.alpha)
-                        ctx.strokePath()
-                    }
-                }
+                ctx.scaleBy(x: shrink, y: shrink)
+                drawTracer(flight, tau: tau, scale: scale, into: ctx)
                 if !debugPoints.isEmpty {
                     ctx.setFillColor(red: 0.1, green: 1, blue: 0.3, alpha: 0.9)
                     for p in debugPoints where p.t <= fr.time {
