@@ -132,9 +132,12 @@ func trace() async throws -> Analysis {
         // A strike marked by hand is good to a few frames. A sound close to the mark pins
         // it down exactly; without one, the mark and its neighbours are tried. Late is
         // tried before early: a mark a little after the strike still finds the ball, one
-        // well before it does not.
-        let heard = ((try? await impactCandidates(url: target, limit: 12)) ?? []).filter { abs($0.time - v) <= 0.35 }
-        candidates = Array(heard.prefix(2)) + [0, 0.05, 0.10, -0.05].map { Impact(time: max(0, v + $0), strength: 0, source: "manual") }
+        // well before it does not. A mark made by dragging along a long clip can be a second or
+        // more out, so sounds a little further away are tried last, nearest first.
+        let sounds = (try? await impactCandidates(url: target, limit: 12)) ?? []
+        let heard = sounds.filter { abs($0.time - v) <= 0.35 }
+        let further = sounds.filter { abs($0.time - v) > 0.35 && abs($0.time - v) <= 1.5 }.sorted { abs($0.time - v) < abs($1.time - v) }
+        candidates = Array(heard.prefix(2)) + [0, 0.05, 0.10, -0.05].map { Impact(time: max(0, v + $0), strength: 0, source: "manual") } + Array(further.prefix(2))
     } else {
         candidates = try await impactCandidates(url: target)
         if candidates.isEmpty { throw Err("no audio track to find the strike in; pass --impact <seconds>") }
@@ -183,6 +186,11 @@ func trace() async throws -> Analysis {
     }
     let inliers = img.inliers + chain.dropFirst(headCount)
     let lastTau = (inliers.last?.t ?? impact.time) - impact.time
+    // Almost any moment in a clip has something that moves like a ball for a third of a
+    // second: a club head, a shadow, a bird. A real ball goes on being found. With a sound
+    // to vouch for the strike a short track is still worth drawing; with only a hand mark
+    // it is more likely one of those, and no line is better than a line on nothing.
+    if opt("--near") != nil, lastTau < 0.6 { throw Err("no ball track found near the marked strike") }
     var horizon = estimateHorizon(bg: bg, w: W, h: H)
     var horizonSource = "auto"
     if let s = opt("--horizon"), let v = Double(s) { horizon = v * Double(H); horizonSource = "manual" }
@@ -201,7 +209,10 @@ func trace() async throws -> Analysis {
         ?? presets.map { $0 * Double(min(W, H)) }
     // A clip recorded in the app comes with its lens (focal length in source pixels) and
     // the phone's tilt from its motion sensor, so neither has to be guessed.
-    var pitchSigma = 0.14
+    // How far the solved tilt may stray from what the horizon in the picture suggests.
+    // A second or two of flight cannot tell a camera tilted down from a low shot, so the
+    // horizon has to carry real weight, or the line comes down in mid-air.
+    var pitchSigma = 0.07
     if let f = opt("--focal-px").flatMap(Double.init) { focals = [f / Double(factor)]; lensSigma = 0.02 }
     if let deg = opt("--pitch").flatMap(Double.init) {
         horizon = Double(H) / 2 + focals[0] * tan(deg * .pi / 180)
@@ -283,14 +294,23 @@ func trace() async throws -> Analysis {
         let i0 = max(0, Int(((inliers.first?.t ?? flight.t0) - flight.t0) * 240))
         let n = min(sm.xs.count, flight.xs.count)
         if n > i0 + 2 {
+            // How far the sightings sit from the model where they end, and how fast that gap
+            // was changing. Both are carried on and eased away, so the line leaves the last
+            // sighting in the direction the ball was seen going: no step and no corner.
             let ox = sm.xs[n - 1] - flight.xs[n - 1], oy = sm.ys[n - 1] - flight.ys[n - 1]
+            let back = min(36, n - 1 - i0)
+            var gx = (ox - (sm.xs[n - 1 - back] - flight.xs[n - 1 - back])) / (Double(back) / 240)
+            var gy = (oy - (sm.ys[n - 1 - back] - flight.ys[n - 1 - back])) / (Double(back) / 240)
+            let fastest = 0.08 * Double(min(W, H)), g = (gx * gx + gy * gy).squareRoot()
+            if g > fastest { gx *= fastest / g; gy *= fastest / g }
             for i in i0..<n {
                 let w = min(1, Double(i - i0) / 12)
                 flight.xs[i] += (sm.xs[i] - flight.xs[i]) * w; flight.ys[i] += (sm.ys[i] - flight.ys[i]) * w
             }
+            let ease = 0.6
             for i in n..<flight.xs.count {
-                let w = exp(-Double(i - n) / 240 / 0.6)
-                flight.xs[i] += ox * w; flight.ys[i] += oy * w
+                let u = Double(i - n + 1) / 240, w = exp(-u / ease)
+                flight.xs[i] += (ox + (gx + ox / ease) * u) * w; flight.ys[i] += (oy + (gy + oy / ease) * u) * w
             }
         }
         print(String(format: "camera: %.1f m from the ball, %.2f m high, pitch %+.1f deg, lens %.2f (ball radius at address %.1f px, horizon row %.0f %@)",

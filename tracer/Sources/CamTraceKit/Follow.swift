@@ -68,7 +68,8 @@ func followBall(url: URL, seed: [TrackPoint], impact: Double, ballDiameter: Doub
         let refPos = predict(ref.t)
         let c = diameter > 5 ? 2 : 1            // half-width of the centre box
         let o = c + 2 + Int(diameter / 3)      // half-width of the surround
-        let R = min(90, Int(max(7, 0.45 * speed + 4) + Double(misses) * (0.2 * speed + 1.5)))
+        let R0 = max(7, 0.45 * speed + 4)
+        let R = min(90, Int(R0 + Double(misses) * (0.2 * speed + 1.5)))
         let cx = Int(p.x.rounded()), cy = Int(p.y.rounded())
         // The window is at least 33 px across so there is enough of it to measure noise in;
         // the search itself stays within R of the prediction.
@@ -119,7 +120,15 @@ func followBall(url: URL, seed: [TrackPoint], impact: Double, ballDiameter: Doub
             }
         }
         var found: TrackPoint?
-        if let b = best, abs(b.v) >= max(5 * sigma, 3.5) {
+        // After missed frames the search is wider, and a spot found out towards its edge
+        // has to be that much clearer to count. A faint speck well off the ball's course is
+        // noise; taking it for the ball bends the line, and the next speck bends it again,
+        // until the track is wandering across the picture after nothing.
+        let off = best.map { b -> Double in
+            let ddx = Double(x0 + b.x) - p.x, ddy = Double(y0 + b.y) - p.y
+            return (ddx * ddx + ddy * ddy).squareRoot()
+        } ?? 0
+        if let b = best, abs(b.v) >= max(5 * sigma, 3.5) * Float(max(1, (off / R0) * (off / R0))) {
             // Sub-pixel centre: weighted by same-sign response around the peak.
             var sw: Float = 0, sx: Float = 0, sy: Float = 0
             for dy in -2...2 { for dx in -2...2 {

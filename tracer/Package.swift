@@ -10,7 +10,7 @@ let package = Package(
     ],
     targets: [
         // The tracer engine: everything the app and the command line share.
-        .target(name: "CamTraceKit", path: "Sources/CamTraceKit"),
+        .target(name: "CamTraceKit", path: "Sources/CamTraceKit", resources: [.copy("Fonts")]),
         .executableTarget(name: "camtrace", dependencies: ["CamTraceKit"], path: "Sources/camtrace"),
     ]
 )

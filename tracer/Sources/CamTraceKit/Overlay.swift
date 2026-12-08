@@ -64,7 +64,22 @@ private let lime = (r: 0.733, g: 0.945, b: 0.196)
 private let forest = (r: 0.055, g: 0.180, b: 0.125)
 private let ink = (r: 0.039, g: 0.122, b: 0.086)
 
+/// Inter Tight, the Sonna typeface, in the four weights the overlay uses. Loaded
+/// straight from the package, so nothing has to be installed or registered.
+private let brandFaces: [String: CGFont] = {
+    var faces: [String: CGFont] = [:]
+    for name in ["Medium", "SemiBold", "Bold", "ExtraBold"] {
+        guard let url = Bundle.module.url(forResource: "InterTight-\(name)", withExtension: "ttf", subdirectory: "Fonts"),
+              let data = CGDataProvider(url: url as CFURL), let face = CGFont(data) else { continue }
+        faces[name] = face
+    }
+    return faces
+}()
+
 private func font(_ size: CGFloat, weight: CGFloat) -> CTFont {
+    let name = weight >= 0.5 ? "ExtraBold" : weight >= 0.35 ? "Bold" : weight >= 0.27 ? "SemiBold" : "Medium"
+    if let face = brandFaces[name] { return CTFontCreateWithGraphicsFont(face, size, nil, nil) }
+    // The system face, should the typeface be missing from the build.
     let base = CTFontCreateUIFontForLanguage(.system, size, nil) ?? CTFontCreateWithName("Helvetica-Bold" as CFString, size, nil)
     let traits: [CFString: Any] = [kCTFontWeightTrait: weight]
     let descriptor = CTFontDescriptorCreateCopyWithAttributes(CTFontCopyFontDescriptor(base), [kCTFontTraitsAttribute: traits] as CFDictionary)

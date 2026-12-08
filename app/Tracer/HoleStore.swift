@@ -97,6 +97,20 @@ final class HoleStore {
         save()
     }
 
+    /// Puts shots in a different order. The shot numbers stay where they were, so the
+    /// clip moved to the top becomes the first shot; club and distance travel with the clip.
+    func move(from source: IndexSet, to destination: Int) {
+        let numbers = shots.map(\.shot)
+        var order = shots
+        let moving = source.map { order[$0] }
+        let before = source.filter { $0 < destination }.count
+        for index in source.sorted(by: >) { order.remove(at: index) }
+        order.insert(contentsOf: moving, at: destination - before)
+        for index in order.indices { order[index].shot = numbers[index] }
+        shots = order
+        save()
+    }
+
     func remove(_ shot: KeptShot) {
         try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(shot.file))
         shots.removeAll { $0.id == shot.id }

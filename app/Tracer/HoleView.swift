@@ -1,3 +1,4 @@
+import AVFoundation
 import CamTraceKit
 import SwiftUI
 
@@ -32,18 +33,33 @@ struct HoleView<Sources: View>: View {
             Text(subtitle).sonnaBody()
                 .padding(.top, 8)
 
-            ScrollView {
-                VStack(spacing: 0) {
-                    Rectangle().fill(Sonna.line).frame(height: 1)
-                    ForEach(hole.shots) { shot in
-                        row(shot)
-                    }
-                    Button { editing = true } label: {
-                        SonnaRow(label: "Video details", value: details.summary, opens: true)
-                    }
-                    .buttonStyle(.plain)
+            // A list, so a shot can be held and dragged to another place in the order.
+            List {
+                Rectangle().fill(Sonna.line).frame(height: 1)
+                    .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Sonna.paper)
+                ForEach(hole.shots) { shot in
+                    row(shot)
+                        .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Sonna.paper)
+                }
+                .onMove { from, to in
+                    hole.move(from: from, to: to)
+                }
+                Button { editing = true } label: {
+                    SonnaRow(label: "Video details", value: details.summary, opens: true)
+                }
+                .buttonStyle(.plain)
+                .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Sonna.paper)
+                if hole.shots.count > 1 {
+                    Text("Hold a shot and drag it to change the order.")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Sonna.inkMute)
+                        .padding(.top, 12)
+                        .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Sonna.paper)
                 }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .environment(\.defaultMinListRowHeight, 1)
             .scrollBounceBehavior(.basedOnSize)
             .padding(.top, 22)
 
@@ -77,11 +93,7 @@ struct HoleView<Sources: View>: View {
             HStack(spacing: 0) {
                 Button { trimming = shot } label: {
                     HStack(spacing: 14) {
-                        Text("\(shot.shot)")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(Sonna.signalInk)
-                            .frame(width: 26, height: 26)
-                            .background(Sonna.signal, in: Circle())
+                        ShotThumbnail(shot: shot)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(shot.club.isEmpty ? "Shot \(shot.shot)" : shot.club)
                                 .font(.system(size: 15, weight: .bold))
@@ -109,9 +121,10 @@ struct HoleView<Sources: View>: View {
                         .foregroundStyle(Sonna.inkMute)
                         .frame(width: 44, height: 44)
                 }
+                .buttonStyle(.borderless)
                 .accessibilityLabel("Remove shot \(shot.shot)")
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, 8)
             Rectangle().fill(Sonna.line).frame(height: 1)
         }
     }
@@ -121,6 +134,61 @@ struct HoleView<Sources: View>: View {
         if let pin = shot.toPin { parts.append("\(pin) \(details.overlay.unit) to pin") }
         if !shot.analysis.fullFlight { parts.append("line to last sighting") }
         return parts.joined(separator: " \u{00B7} ")
+    }
+}
+
+/// A small picture of a kept shot with its line drawn on and its number in the corner,
+/// so shots can be told apart at a glance.
+struct ShotThumbnail: View {
+    let shot: KeptShot
+    @State private var picture: CGImage?
+
+    private let box = CGSize(width: 44, height: 58)
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Sonna.paperSoft
+            if let picture {
+                Image(decorative: picture, scale: 1).resizable().scaledToFill()
+                    .frame(width: box.width, height: box.height)
+                    .clipped()
+            }
+            Canvas { context, size in
+                let analysis = shot.analysis
+                let points = analysis.line(at: analysis.lineEnd)
+                guard points.count > 1, analysis.width > 0, analysis.height > 0 else { return }
+                // The picture fills the box, so the line is placed the same way.
+                let k = max(size.width / CGFloat(analysis.width), size.height / CGFloat(analysis.height))
+                let dx = (size.width - CGFloat(analysis.width) * k) / 2, dy = (size.height - CGFloat(analysis.height) * k) / 2
+                var path = Path()
+                path.move(to: CGPoint(x: points[0].x * k + dx, y: points[0].y * k + dy))
+                for p in points.dropFirst() { path.addLine(to: CGPoint(x: p.x * k + dx, y: p.y * k + dy)) }
+                context.stroke(path, with: .color(Color(hex: 0xCCFA3D)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+            }
+            Text("\(shot.shot)")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(Sonna.signalInk)
+                .frame(width: 18, height: 18)
+                .background(Sonna.signal, in: Circle())
+                .padding(3)
+        }
+        .frame(width: box.width, height: box.height)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .accessibilityHidden(true)
+        .task(id: shot.file) { picture = await Self.frame(of: shot) }
+    }
+
+    /// The frame a little after the strike: the player mid-swing, the ball on its way.
+    private static func frame(of shot: KeptShot) async -> CGImage? {
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: shot.analysis.input))
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 240, height: 240)
+        generator.requestedTimeToleranceBefore = CMTime(value: 1, timescale: 10)
+        generator.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 10)
+        // iPhone clips are HDR; the small picture is shown in standard colour like the replay.
+        if #available(iOS 18.0, *) { generator.dynamicRangePolicy = .forceSDR }
+        let time = min(shot.analysis.impactSeconds + 0.7, shot.analysis.lineEnd)
+        return try? await generator.image(at: CMTime(seconds: max(0, time), preferredTimescale: 600)).image
     }
 }
 
