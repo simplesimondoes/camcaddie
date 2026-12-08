@@ -12,9 +12,13 @@ struct Camera {
     /// Recover the camera from three things the app can measure: the horizon row
     /// (pitch), where the ball sits at address, and how big it looks there (range).
     init(f: Double, w: Double, h: Double, horizonY: Double, ballX: Double, ballY: Double, ballRadiusPx: Double) {
+        self.init(f: f, w: w, h: h, pitch: atan((horizonY - h / 2) / f), ballX: ballX, ballY: ballY, range: f * ballRadius / ballRadiusPx)
+    }
+
+    /// The same camera from its tilt and its range to the ball (along the lens axis).
+    init(f: Double, w: Double, h: Double, pitch: Double, ballX: Double, ballY: Double, range zc: Double) {
         self.f = f; self.w = w; self.h = h
-        pitch = atan((horizonY - h / 2) / f)
-        let zc = f * ballRadius / ballRadiusPx
+        self.pitch = pitch
         let xc = (ballX - w / 2) * zc / f, yc = -(ballY - h / 2) * zc / f
         let dy = yc * cos(pitch) + zc * sin(pitch), dz = zc * cos(pitch) - yc * sin(pitch)
         pos = (-xc, ballRadius - dy, -dz)
@@ -68,8 +72,13 @@ func simulate(_ s: Shot, dt: Double = 1.0 / 240, maxTime: Double = 14) -> [(x: D
 struct PhysicsFit {
     /// False when the answer is pinned against a limit or misses the tracked points:
     /// the camera assumptions were wrong and the extrapolation must not be drawn.
-    var trusted: Bool { shot.speed < 93 && shot.speed > 6 && shot.launch > 2 && shot.launch < 58 && rms < 3.5 }
+    var trusted: Bool {
+        let range = (camera.pos.x * camera.pos.x + camera.pos.z * camera.pos.z).squareRoot()
+        return shot.speed < 93 && shot.speed > 6 && shot.launch > 2 && shot.launch < 58 && rms < 3.5
+            && camera.pos.y > 0.1 && camera.pos.y < 4 && range > 1 && range < 40 && Double(path.count) / 240 < 9
+    }
     var shot: Shot
+    var camera: Camera
     var path: [(x: Double, y: Double, z: Double)]
     var rms: Double
 }
@@ -78,9 +87,22 @@ struct PhysicsFit {
 /// (Levenberg–Marquardt). Lift and curve are barely visible in the first second of
 /// flight, so they carry priors from typical shots; a confirmed landing point, when
 /// supplied, pins them down properly.
-func fitPhysics(_ pts: [TrackPoint], impact: Double, fps: Double, camera: Camera,
-                landingPx: (x: Double, y: Double)?) -> PhysicsFit? {
+///
+/// With `solveCamera`, the lens, the tilt and the range to the ball are fitted too,
+/// starting from `camera` and held near it by priors (`rangeKnown` says the range came
+/// from the ball's measured size rather than a guess). Gravity is what makes this
+/// possible: a couple of seconds of flight only looks right for one scale and tilt.
+func fitPhysics(_ pts: [TrackPoint], impact: Double, fps: Double, camera cam0: Camera,
+                landingPx: (x: Double, y: Double)?, solveCamera: Bool = false, rangeKnown: Bool = true, lensSigma: Double = 0.25,
+                ball: (x: Double, y: Double) = (0, 0)) -> PhysicsFit? {
     let dt = 1.0 / 240
+    let np = solveCamera ? 9 : 6
+    let range0 = max(1, rangeOf(cam0))
+    func cameraFor(_ p: [Double]) -> Camera {
+        guard solveCamera else { return cam0 }
+        return Camera(f: exp(min(log(cam0.f) + 0.7, max(log(cam0.f) - 0.7, p[6]))), w: cam0.w, h: cam0.h,
+                      pitch: min(1.0, max(-1.0, p[7])), ballX: ball.x, ballY: ball.y, range: exp(min(4.0, max(0, p[8]))))
+    }
     func unpack(_ p: [Double]) -> Shot {
         Shot(speed: min(95, max(5, p[0])), launch: min(60, max(1, p[1])), azimuth: min(175, max(-175, p[2])),
              lift: min(0.006, max(0, p[3])), side: min(0.003, max(-0.003, p[4])), delay: min(2 / fps, max(-2 / fps, p[5])))
@@ -88,6 +110,7 @@ func fitPhysics(_ pts: [TrackPoint], impact: Double, fps: Double, camera: Camera
     var useLanding = false
     func residuals(_ p: [Double]) -> [Double] {
         let s = unpack(p)
+        let camera = cameraFor(p)
         let path = simulate(s, dt: dt)
         var r: [Double] = []
         r.reserveCapacity(pts.count * 2 + 4)
@@ -106,33 +129,41 @@ func fitPhysics(_ pts: [TrackPoint], impact: Double, fps: Double, camera: Camera
         } else {
             r.append((s.lift - 0.0028) / 0.0008 * 0.5); r.append(s.side / 0.0005 * 0.5)
         }
+        if solveCamera {
+            r.append((p[6] - log(cam0.f)) / lensSigma * n * 0.3)
+            r.append((p[7] - cam0.pitch) / 0.14 * n * 0.3)
+            r.append((p[8] - log(range0)) / (rangeKnown ? 0.3 : 0.8) * n * 0.3)
+            // The lens is somewhere between ankle and head height.
+            let hgt = camera.pos.y
+            r.append((hgt < 0.25 ? (0.25 - hgt) / 0.05 : hgt > 2.5 ? (hgt - 2.5) / 0.3 : 0) * n)
+        }
         return r
     }
     func cost(_ r: [Double]) -> Double { r.reduce(0) { $0 + $1 * $1 } }
 
-    let steps = [0.05, 0.02, 0.02, 1e-5, 1e-5, 2e-4]
+    let steps = [0.05, 0.02, 0.02, 1e-5, 1e-5, 2e-4, 0.002, 0.001, 0.002]
     func descend(from start: [Double]) -> (p: [Double], c: Double) {
         var p = start
         var r = residuals(p), c = cost(r), lambda = 1e-2
         for _ in 0..<60 {
-            var jac = [[Double]](repeating: [Double](repeating: 0, count: 6), count: r.count)
-            for k in 0..<6 {
+            var jac = [[Double]](repeating: [Double](repeating: 0, count: np), count: r.count)
+            for k in 0..<np {
                 var q = p; q[k] += steps[k]
                 let rk = residuals(q)
                 for i in 0..<r.count { jac[i][k] = (rk[i] - r[i]) / steps[k] }
             }
-            var jtj = [[Double]](repeating: [Double](repeating: 0, count: 6), count: 6)
-            var jtr = [Double](repeating: 0, count: 6)
+            var jtj = [[Double]](repeating: [Double](repeating: 0, count: np), count: np)
+            var jtr = [Double](repeating: 0, count: np)
             for i in 0..<r.count {
-                for a in 0..<6 {
+                for a in 0..<np {
                     jtr[a] += jac[i][a] * r[i]
-                    for b in 0..<6 { jtj[a][b] += jac[i][a] * jac[i][b] }
+                    for b in 0..<np { jtj[a][b] += jac[i][a] * jac[i][b] }
                 }
             }
             var improved = false
             for _ in 0..<8 {
                 var m = jtj
-                for a in 0..<6 { m[a][a] *= 1 + lambda; m[a][a] += 1e-12 }
+                for a in 0..<np { m[a][a] *= 1 + lambda; m[a][a] += 1e-12 }
                 guard let step = solveLinear(m, jtr.map { -$0 }) else { lambda *= 10; continue }
                 let q = zip(p, step).map { $0 + $1 }
                 let rq = residuals(q), cq = cost(rq)
@@ -153,7 +184,7 @@ func fitPhysics(_ pts: [TrackPoint], impact: Double, fps: Double, camera: Camera
     for az in [0.0, 60, -60] {
         for v0 in [30.0, 60] {
             for la in [12.0, 30] {
-                let r = descend(from: [v0, la, az, 0.0028, 0, 0])
+                let r = descend(from: [v0, la, az, 0.0028, 0, 0] + (solveCamera ? [log(cam0.f), cam0.pitch, log(range0)] : []))
                 if r.c < (best?.c ?? .infinity) { best = r }
             }
         }
@@ -165,6 +196,7 @@ func fitPhysics(_ pts: [TrackPoint], impact: Double, fps: Double, camera: Camera
     }
     guard let b = best else { return nil }
     let shot = unpack(b.p)
+    let camera = cameraFor(b.p)
     let path = simulate(shot, dt: dt)
     var sse = 0.0
     for q in pts {
@@ -172,5 +204,11 @@ func fitPhysics(_ pts: [TrackPoint], impact: Double, fps: Double, camera: Camera
         let m = camera.project(path[Int(u.rounded())])
         sse += (m.x - q.x) * (m.x - q.x) + (m.y - q.y) * (m.y - q.y)
     }
-    return PhysicsFit(shot: shot, path: path, rms: (sse / Double(pts.count)).squareRoot())
+    return PhysicsFit(shot: shot, camera: camera, path: path, rms: (sse / Double(pts.count)).squareRoot())
+}
+
+/// Range from the lens to the ball along the lens axis.
+func rangeOf(_ c: Camera) -> Double {
+    let dy = ballRadius - c.pos.y, dz = -c.pos.z
+    return dz * cos(c.pitch) + dy * sin(c.pitch)
 }
