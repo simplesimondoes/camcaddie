@@ -23,7 +23,7 @@ final class TraceModel {
     enum Phase {
         case idle
         case working(String)
-        case done(TraceResult)
+        case done(TraceAnalysis)
         case failed(String)
     }
 
@@ -31,31 +31,36 @@ final class TraceModel {
 
     /// Copies a clip into the app's temporary folder so it outlives the picker.
     nonisolated static func importCopy(of source: URL) throws -> URL {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("clips", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = clipsFolder()
         let copy = dir.appendingPathComponent(UUID().uuidString + "." + (source.pathExtension.isEmpty ? "mov" : source.pathExtension))
         try FileManager.default.copyItem(at: source, to: copy)
         return copy
     }
 
-    func trace(_ clip: URL) {
+    nonisolated static func clipsFolder() -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("clips", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    /// Traces `clip`. `camera` is set for clips recorded in the app, where the lens and tilt are known.
+    func trace(_ clip: URL, camera: KnownCamera? = nil) {
         phase = .working("Finding the shot and following the ball")
         Task {
-            let output = FileManager.default.temporaryDirectory.appendingPathComponent("traced-\(UUID().uuidString).mp4")
             do {
-                let result = try await Task.detached(priority: .userInitiated) {
-                    try await traceClip(input: clip, output: output)
+                let analysis = try await Task.detached(priority: .userInitiated) {
+                    try await analyzeClip(input: clip, camera: camera)
                 }.value
-                phase = .done(result)
+                phase = .done(analysis)
             } catch {
+                try? FileManager.default.removeItem(at: clip)
                 phase = .failed(Self.explain(error))
             }
-            try? FileManager.default.removeItem(at: clip)
         }
     }
 
     func reset() {
-        if case .done(let r) = phase { try? FileManager.default.removeItem(at: r.output) }
+        if case .done(let a) = phase { try? FileManager.default.removeItem(at: a.input) }
         phase = .idle
     }
 

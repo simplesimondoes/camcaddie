@@ -2,7 +2,7 @@ import Foundation
 
 /// The flight as the renderer and the app consume it: the ball's on-screen
 /// position sampled every `dt` seconds from impact (τ = 0) to landing.
-struct Flight: Codable {
+struct Flight: Codable, Sendable {
     var model: String            // "physics" or "image"
     var t0: Double               // video time of τ = 0
     var landing: Double          // τ at which the ball comes down

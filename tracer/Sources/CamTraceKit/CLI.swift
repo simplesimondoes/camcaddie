@@ -17,7 +17,8 @@ struct Analysis: Codable {
 func usage() -> Never {
     print("""
     camtrace synth <out.mov> [--truth truth.json] [--speed m/s] [--launch deg] [--azimuth deg] [--lift k] [--curve k] [--seed n]
-    camtrace trace <clip> [--out traced.mp4] [--json analysis.json] [--poster frame.png]
+    camtrace trace <clip> [--out traced.mp4] [--json analysis.json] [--poster frame.png] [--overlay overlay.json]
+    camtrace render <clip> --json analysis.json [--out traced.mp4] [--overlay overlay.json] [--from s] [--length s]
                           [--impact seconds] [--horizon 0..1] [--landing x,y] [--fov deg] [--distance m]
                           [--truth truth.json] [--vision] [--debug]
     """)
@@ -183,8 +184,17 @@ func trace() async throws -> Analysis {
     if device.contains("iPhone") { presets = [1.373]; lensSigma = 0.06 }
     else if device.contains("DJI") { presets = [0.62, 0.48]; lensSigma = 0.15 }
     print("filmed on: \(device.isEmpty ? "unknown device" : device)")
-    let focals: [Double] = opt("--fov").flatMap(Double.init).map { [Double(W) / 2 / tan($0 * .pi / 360)] }
+    var focals: [Double] = opt("--fov").flatMap(Double.init).map { [Double(W) / 2 / tan($0 * .pi / 360)] }
         ?? presets.map { $0 * Double(min(W, H)) }
+    // A clip recorded in the app comes with its lens (focal length in source pixels) and
+    // the phone's tilt from its motion sensor, so neither has to be guessed.
+    var pitchSigma = 0.14
+    if let f = opt("--focal-px").flatMap(Double.init) { focals = [f / Double(factor)]; lensSigma = 0.02 }
+    if let deg = opt("--pitch").flatMap(Double.init) {
+        horizon = Double(H) / 2 + focals[0] * tan(deg * .pi / 180)
+        horizonSource = "device"
+        pitchSigma = 0.02
+    }
     var focal = focals[0]
     let address = linked.origin
     let measured = address.flatMap { measureBall(bg: bg, w: W, h: H, near: $0) }
@@ -239,7 +249,7 @@ func trace() async throws -> Analysis {
             let cam0 = Camera(f: f, w: Double(W), h: Double(H), pitch: atan((horizon - Double(H) / 2) / f), ballX: start.x, ballY: start.y,
                               range: r0.map { f * ballRadius / max(0.5, $0) } ?? 5)
             guard let ph = fitPhysics(inliers, impact: impact.time, fps: fps, camera: cam0, landingPx: landingPx,
-                                      solveCamera: true, rangeKnown: r0 != nil, lensSigma: opt("--fov") != nil ? 0.03 : lensSigma, ball: start) else { continue }
+                                      solveCamera: true, rangeKnown: r0 != nil, lensSigma: opt("--fov") != nil ? 0.03 : lensSigma, pitchSigma: pitchSigma, ball: start) else { continue }
             if flag("--dump") { print(String(format: "solved camera from lens %.2f: lens %.2f, pitch %+.1f, range %.1f m, height %.2f m; %.0f m/s, launch %.1f, az %+.1f, rms %.2f px, %@", f / Double(min(W, H)), ph.camera.f / Double(min(W, H)), ph.camera.pitch * 180 / .pi, rangeOf(ph.camera), ph.camera.pos.y, ph.shot.speed, ph.shot.launch, ph.shot.azimuth, ph.rms, ph.trusted ? "trusted" : "not trusted")) }
             if ph.trusted && ph.rms < (best?.rms ?? .infinity) { best = ph }
         }
@@ -348,13 +358,20 @@ func trace() async throws -> Analysis {
     }
     if let s = opt("--out") {
         try await render(input: target, output: URL(fileURLWithPath: s), flight: flight,
-                         debugPoints: flag("--debug") ? tracked : [], poster: opt("--poster").map { URL(fileURLWithPath: $0) })
+                         debugPoints: flag("--debug") ? tracked : [], poster: opt("--poster").map { URL(fileURLWithPath: $0) },
+                         overlay: try overlayOption())
         print("wrote \(s)")
     }
     return analysis
 }
 
 /// The `camtrace` command line: `camtrace <command> <clip> [options]`.
+/// `--overlay file.json`: the hole bar, score and shot card to draw over the clip.
+func overlayOption() throws -> ShotOverlay? {
+    guard let path = opt("--overlay") else { return nil }
+    return try JSONDecoder().decode(ShotOverlay.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
+}
+
 public func camtraceMain(_ arguments: [String]) async -> Int32 {
     args = arguments
     guard args.count >= 2 else { usage() }
@@ -373,6 +390,13 @@ public func camtraceMain(_ arguments: [String]) async -> Int32 {
             try await synth(out: target, truthURL: opt("--truth").map { URL(fileURLWithPath: $0) }, opt: o)
         case "trace":
             try await trace()
+        case "render":
+            // camtrace render <clip> --json analysis.json --out traced.mp4 [--overlay overlay.json] [--from s] [--length s] [--poster frame.png]
+            guard let j = opt("--json") else { usage() }
+            let a = try JSONDecoder().decode(Analysis.self, from: Data(contentsOf: URL(fileURLWithPath: j)))
+            try await render(input: target, output: URL(fileURLWithPath: opt("--out") ?? "traced.mp4"), flight: a.flight, debugPoints: [],
+                             poster: opt("--poster").map { URL(fileURLWithPath: $0) },
+                             from: opt("--from").flatMap(Double.init), length: opt("--length").flatMap(Double.init), overlay: try overlayOption())
         case "onsets":
             if let i = try await detectImpact(url: target) { print(String(format: "picked %.3fs", i.time)) }
         case "still":
@@ -397,29 +421,64 @@ public func camtraceMain(_ arguments: [String]) async -> Int32 {
     return 0
 }
 
-/// What the app shows after tracing a clip.
-public struct TraceResult: Sendable {
-    public var output: URL
-    public var trackedSeconds: Double
-    /// True when the line covers the whole flight, false when it stops where the ball was last seen.
-    public var fullFlight: Bool
-    public var flightSeconds: Double
-    public var carryMetres: Double?
-    public var apexMetres: Double?
-    public var device: String
-    /// When in the clip the ball was struck, in seconds.
-    public var impactSeconds: Double
-    /// Size of the traced clip as it plays, upright, in pixels.
-    public var width: Int
-    public var height: Int
+/// What the app knows about the camera when it recorded the clip itself.
+public struct KnownCamera: Sendable {
+    /// Focal length in pixels of the recorded frame.
+    public var focalPixels: Double
+    /// Tilt of the lens above the horizon, in degrees (negative looks down).
+    public var pitchDegrees: Double
+    public init(focalPixels: Double, pitchDegrees: Double) {
+        self.focalPixels = focalPixels; self.pitchDegrees = pitchDegrees
+    }
 }
 
-/// Finds the shot in `input`, traces it and writes the clip with the tracer burned in to `output`.
-public func traceClip(input: URL, output: URL) async throws -> TraceResult {
+/// A traced shot: where the line goes over time, plus what the app shows about it.
+public struct TraceAnalysis: Sendable {
+    public let input: URL
+    /// Size of the clip as it plays, upright, in pixels. Line points are in these pixels.
+    public let width: Int
+    public let height: Int
+    /// When in the clip the ball was struck, in seconds.
+    public let impactSeconds: Double
+    public let trackedSeconds: Double
+    /// True when the line covers the whole flight, false when it stops where the ball was last seen.
+    public let fullFlight: Bool
+    public let carryMetres: Double?
+    public let apexMetres: Double?
+    /// True when lens and tilt came from the recording rather than being estimated.
+    public let cameraKnown: Bool
+    /// Clip times at which the line starts and stops growing.
+    public let lineStart: Double
+    public let lineEnd: Double
+    let flight: Flight
+
+    /// The line as it stands at clip time `time`: empty before the strike, the whole flight after landing.
+    public func line(at time: Double) -> [CGPoint] {
+        let tau = min(time - flight.t0, flight.landing)
+        guard tau > 0 else { return [] }
+        var pts: [CGPoint] = []
+        var u = 0.0
+        while u < tau { let p = flight.pos(u); pts.append(CGPoint(x: p.x, y: p.y)); u += 1.0 / 120 }
+        let p = flight.pos(tau); pts.append(CGPoint(x: p.x, y: p.y))
+        return pts
+    }
+}
+
+/// Finds the shot in `input` and works out the tracer line. Nothing is written.
+public func analyzeClip(input: URL, camera: KnownCamera? = nil) async throws -> TraceAnalysis {
     target = input
-    args = ["--out", output.path]
+    args = camera.map { ["--focal-px", String($0.focalPixels), "--pitch", String($0.pitchDegrees)] } ?? []
     let a = try await trace()
-    return TraceResult(output: output, trackedSeconds: a.trackedSeconds, fullFlight: a.flight.model == "physics",
-                       flightSeconds: a.flight.landing, carryMetres: a.flight.carry, apexMetres: a.flight.apex,
-                       device: await deviceName(input), impactSeconds: a.impact.time, width: a.width, height: a.height)
+    return TraceAnalysis(input: input, width: a.width, height: a.height, impactSeconds: a.impact.time,
+                         trackedSeconds: a.trackedSeconds, fullFlight: a.flight.model == "physics",
+                         carryMetres: a.flight.carry, apexMetres: a.flight.apex, cameraKnown: camera != nil,
+                         lineStart: a.flight.t0, lineEnd: a.flight.t0 + a.flight.landing, flight: a.flight)
+}
+
+/// Writes the clip with the tracer burned in, original sound kept.
+/// With `range`, only that part of the clip (start and end, in clip seconds) is written.
+/// With `overlay`, the hole bar, score and shot card are drawn over it.
+public func exportClip(_ analysis: TraceAnalysis, to output: URL, range: ClosedRange<Double>? = nil, overlay: ShotOverlay? = nil) async throws {
+    try await render(input: analysis.input, output: output, flight: analysis.flight, debugPoints: [], poster: nil,
+                     from: range?.lowerBound, length: range.map { $0.upperBound - $0.lowerBound }, overlay: overlay)
 }

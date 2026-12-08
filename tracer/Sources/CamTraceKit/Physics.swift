@@ -93,7 +93,7 @@ struct PhysicsFit {
 /// from the ball's measured size rather than a guess). Gravity is what makes this
 /// possible: a couple of seconds of flight only looks right for one scale and tilt.
 func fitPhysics(_ pts: [TrackPoint], impact: Double, fps: Double, camera cam0: Camera,
-                landingPx: (x: Double, y: Double)?, solveCamera: Bool = false, rangeKnown: Bool = true, lensSigma: Double = 0.25,
+                landingPx: (x: Double, y: Double)?, solveCamera: Bool = false, rangeKnown: Bool = true, lensSigma: Double = 0.25, pitchSigma: Double = 0.14,
                 ball: (x: Double, y: Double) = (0, 0)) -> PhysicsFit? {
     let dt = 1.0 / 240
     let np = solveCamera ? 9 : 6
@@ -131,7 +131,7 @@ func fitPhysics(_ pts: [TrackPoint], impact: Double, fps: Double, camera cam0: C
         }
         if solveCamera {
             r.append((p[6] - log(cam0.f)) / lensSigma * n * 0.3)
-            r.append((p[7] - cam0.pitch) / 0.14 * n * 0.3)
+            r.append((p[7] - cam0.pitch) / pitchSigma * n * 0.3)
             r.append((p[8] - log(range0)) / (rangeKnown ? 0.3 : 0.8) * n * 0.3)
             // The lens is somewhere between ankle and head height.
             let hgt = camera.pos.y

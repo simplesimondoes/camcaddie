@@ -174,8 +174,10 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 6K5UUVGQ8X;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = Tracer;
+				INFOPLIST_KEY_CFBundleDisplayName = "Sonna Tracer";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Saves your traced clip to your photo library.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Records your golf shot so a tracer can be added to it.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Records the sound of the strike, which is how the shot is found in the clip.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
@@ -198,8 +200,10 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 6K5UUVGQ8X;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = Tracer;
+				INFOPLIST_KEY_CFBundleDisplayName = "Sonna Tracer";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Saves your traced clip to your photo library.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Records your golf shot so a tracer can be added to it.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Records the sound of the strike, which is how the shot is found in the clip.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;

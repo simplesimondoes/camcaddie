@@ -1,6 +1,11 @@
 import SwiftUI
 import UIKit
 
+/// The app's name, written in one place.
+enum Brand {
+    static let name = "Sonna Tracer"
+}
+
 /// The Sonna Golf look, taken from the 2026 design tokens in the web app
 /// (`src/index.css`): white canvas, forest ink, hairlines instead of cards,
 /// one filled pill per screen. Light and dark values match the web app's.
@@ -45,9 +50,9 @@ extension Text {
     }
 }
 
-/// `Button2026`: a 52-point pill. Primary is filled ink, quiet has no fill or border.
+/// `Button2026`: a 52-point pill. Primary is filled ink, soft is a tinted fill, quiet has no fill or border.
 struct SonnaButtonStyle: ButtonStyle {
-    enum Variant { case primary, quiet }
+    enum Variant { case primary, soft, quiet }
     var variant: Variant = .primary
 
     func makeBody(configuration: Configuration) -> some View {
@@ -55,7 +60,7 @@ struct SonnaButtonStyle: ButtonStyle {
             .font(.system(size: 15, weight: .bold))
             .frame(maxWidth: .infinity, minHeight: 52)
             .foregroundStyle(variant == .primary ? Sonna.paper : Sonna.ink)
-            .background(variant == .primary ? Sonna.ink : Color.clear, in: Capsule())
+            .background(variant == .primary ? Sonna.ink : variant == .soft ? Sonna.paperSoft : Color.clear, in: Capsule())
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }
@@ -65,16 +70,22 @@ struct SonnaButtonStyle: ButtonStyle {
 struct SonnaRow: View {
     let label: String
     let value: String
+    /// True for a row that opens something when tapped.
+    var opens = false
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
                 Text(label).font(.system(size: 15, weight: .medium)).foregroundStyle(Sonna.inkMute)
                 Spacer()
-                Text(value).font(.system(size: 15, weight: .bold)).foregroundStyle(Sonna.ink)
+                Text(value).font(.system(size: 15, weight: .bold)).foregroundStyle(Sonna.ink).lineLimit(1)
+                if opens {
+                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Sonna.inkMute)
+                }
             }
             .padding(.vertical, 12)
             Rectangle().fill(Sonna.line).frame(height: 1)
         }
+        .contentShape(Rectangle())
     }
 }

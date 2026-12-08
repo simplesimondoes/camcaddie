@@ -7,9 +7,11 @@ import UniformTypeIdentifiers
 /// Burns the tracer into the clip. The tip of the line sits where the model says
 /// the ball is at that instant, so the tracer follows the real ball; the original
 /// audio is copied across untouched.
-func render(input: URL, output: URL, flight: Flight, debugPoints: [TrackPoint], poster: URL?) async throws {
-    let src = try await VideoReader.open(input, audioPassthrough: true)
+func render(input: URL, output: URL, flight: Flight, debugPoints: [TrackPoint], poster: URL?,
+            from: Double? = nil, length: Double? = nil, overlay: ShotOverlay? = nil) async throws {
+    let src = try await VideoReader.open(input, audioPassthrough: true, from: from, length: length)
     let W = src.width, H = src.height
+    let pieces = overlay.map { overlayPieces($0, width: W, height: H) } ?? []
     try? FileManager.default.removeItem(at: output)
     let writer = try AVAssetWriter(outputURL: output, fileType: .mp4)
     let vIn = AVAssetWriterInput(mediaType: .video, outputSettings: [
@@ -27,7 +29,8 @@ func render(input: URL, output: URL, flight: Flight, debugPoints: [TrackPoint], 
         if writer.canAdd(a) { writer.add(a); aIn = a }
     }
     guard writer.startWriting() else { throw writer.error ?? Err("writer failed") }
-    writer.startSession(atSourceTime: .zero)
+    // A trimmed export starts its timeline where the cut starts.
+    writer.startSession(atSourceTime: CMTime(seconds: max(0, from ?? 0), preferredTimescale: 600))
 
     let scale = Double(min(W, H)) / 1080
     let space = CGColorSpace(name: CGColorSpace.sRGB)!
@@ -54,6 +57,7 @@ func render(input: URL, output: URL, flight: Flight, debugPoints: [TrackPoint], 
 
             let tau = fr.time - flight.t0
             if let ctx = CGContext(data: dBase, width: W, height: H, bitsPerComponent: 8, bytesPerRow: dStride, space: space, bitmapInfo: info) {
+                ctx.saveGState()
                 ctx.translateBy(x: 0, y: CGFloat(H)); ctx.scaleBy(x: 1, y: -1)
                 if tau > 0 {
                     let end = min(tau, flight.landing)
@@ -63,10 +67,10 @@ func render(input: URL, output: URL, flight: Flight, debugPoints: [TrackPoint], 
                     path.move(to: CGPoint(x: p0.x, y: p0.y))
                     while u < end { u = min(end, u + 1.0 / 240); let p = flight.pos(u); path.addLine(to: CGPoint(x: p.x, y: p.y)) }
                     ctx.setLineCap(.round); ctx.setLineJoin(.round)
-                    for (width, r, g, b, a) in [(16.0, 1.0, 0.15, 0.1, 0.18), (8.0, 1.0, 0.2, 0.12, 0.45), (3.5, 1.0, 0.92, 0.85, 1.0)] {
+                    for stroke in tracerStrokes {
                         ctx.addPath(path)
-                        ctx.setLineWidth(width * scale)
-                        ctx.setStrokeColor(red: r, green: g, blue: b, alpha: a)
+                        ctx.setLineWidth(stroke.width * scale)
+                        ctx.setStrokeColor(red: stroke.red, green: stroke.green, blue: stroke.blue, alpha: stroke.alpha)
                         ctx.strokePath()
                     }
                 }
@@ -76,6 +80,9 @@ func render(input: URL, output: URL, flight: Flight, debugPoints: [TrackPoint], 
                         ctx.fillEllipse(in: CGRect(x: p.x - 2 * scale, y: p.y - 2 * scale, width: 4 * scale, height: 4 * scale))
                     }
                 }
+                // The hole bar and shot card sit on top of the line, drawn the right way up.
+                ctx.restoreGState()
+                for piece in pieces { ctx.draw(piece.image, in: piece.rect) }
                 if !posterDone && tau >= posterTau, let img = ctx.makeImage(), let poster,
                    let dest = CGImageDestinationCreateWithURL(poster as CFURL, UTType.png.identifier as CFString, 1, nil) {
                     CGImageDestinationAddImage(dest, img, nil)
