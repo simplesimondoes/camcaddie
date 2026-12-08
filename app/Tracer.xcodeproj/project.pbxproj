@@ -176,6 +176,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Tracer-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Sonna Tracer";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Saves your traced clip to your photo library.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Records your golf shot so a tracer can be added to it.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Records the sound of the strike, which is how the shot is found in the clip.";
@@ -203,6 +204,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Tracer-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Sonna Tracer";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Saves your traced clip to your photo library.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Records your golf shot so a tracer can be added to it.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Records the sound of the strike, which is how the shot is found in the clip.";
