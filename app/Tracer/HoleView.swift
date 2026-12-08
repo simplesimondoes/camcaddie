@@ -8,12 +8,14 @@ struct HoleView<Sources: View>: View {
     let hole: HoleStore
     @Bindable var details: ShotDetails
     let rounds: RoundStore
+    let reel: ReelStore
     /// Opens the linked Sonna Golf round.
     let link: () -> Void
     @ViewBuilder let sources: () -> Sources
     @State private var editing = false
     @State private var finishing = false
     @State private var choosing = false
+    @State private var reeling = false
     @State private var trimming: KeptShot?
 
     private var title: String {
@@ -63,6 +65,13 @@ struct HoleView<Sources: View>: View {
                 }
                 .buttonStyle(.plain)
                 .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Sonna.paper)
+                if !reel.films.isEmpty {
+                    Button { reeling = true } label: {
+                        SonnaRow(label: "Round video", value: reel.summary, opens: true)
+                    }
+                    .buttonStyle(.plain)
+                    .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Sonna.paper)
+                }
                 if hole.shots.count > 1 {
                     Text("Hold a shot and drag it to change the order.")
                         .font(.system(size: 13, weight: .medium))
@@ -95,8 +104,9 @@ struct HoleView<Sources: View>: View {
         .sheet(isPresented: $editing) { DetailsView(details: details, round: rounds.round) }
         .sheet(isPresented: $choosing) { PlayersView(details: details, hole: hole, round: rounds.round) }
         .sheet(isPresented: $finishing) {
-            FinishHoleView(hole: hole, details: details, rounds: rounds) { finishing = false }
+            FinishHoleView(hole: hole, details: details, rounds: rounds, reel: reel) { finishing = false }
         }
+        .sheet(isPresented: $reeling) { ReelView(reel: reel, round: rounds.round, details: details) }
         .sheet(item: $trimming) { shot in
             TrimShotView(shot: shot, colour: details.colour(shot.player)) { range in
                 hole.trim(shot, to: range)
@@ -219,9 +229,14 @@ struct FinishHoleView: View {
     let hole: HoleStore
     @Bindable var details: ShotDetails
     let rounds: RoundStore
+    let reel: ReelStore
     let close: () -> Void
+    /// The copy of this hole's video kept for the round video, once one is made.
+    @State private var kept: UUID?
     /// What each player took, the owner under nil.
     @State private var strokes: [UUID?: Int] = [:]
+    /// What the linked round already says each player took here.
+    @State private var scored: [UUID?: Int] = [:]
     @State private var progress: Double?
     @State private var made: URL?
     @State private var shared: SharedClip?
@@ -268,6 +283,14 @@ struct FinishHoleView: View {
                 .padding(.top, 28)
             }
 
+            if !scored.isEmpty {
+                Text("Taken from your Sonna Golf round. Change a number if it is not right.")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Sonna.inkMute)
+                    .frame(maxWidth: .infinity, alignment: details.isGroup ? .leading : .center)
+                    .padding(.top, 14)
+            }
+
             HStack(spacing: 16) {
                 Text("Par").font(.system(size: 15, weight: .medium)).foregroundStyle(Sonna.inkMute)
                 Picker("Par", selection: $details.overlay.par) {
@@ -298,6 +321,13 @@ struct FinishHoleView: View {
                     .disabled(progress != nil)
                     .padding(.top, 4)
             } else {
+                if kept != nil {
+                    Text("Kept for the round video: \(reel.summary) so far.")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Sonna.inkMute)
+                        .frame(maxWidth: .infinity)
+                        .padding(.bottom, 10)
+                }
                 Button { if let made { shared = SharedClip(url: made) } } label: {
                     Label("Share or save", systemImage: "square.and.arrow.up")
                 }
@@ -305,19 +335,19 @@ struct FinishHoleView: View {
                 Button {
                     let played = details.overlay.hole
                     details.advance(strokes: strokes)
-                    if let round = rounds.round {
-                        // The linked round knows which hole follows, and its par and length.
-                        var next = details.overlay
-                        if let played, let following = round.hole(after: played) { next.hole = following }
-                        next.take(round, .card, midHole: false)
-                        details.overlay = next
+                    let before = rounds.round
+                    if let round = before {
+                        // The linked round knows which hole follows, its par and length, and
+                        // how everyone stood there if it has already been played.
+                        if let played, let following = round.hole(after: played) { details.overlay.hole = following }
+                        details.take(round, .card, midHole: false)
                     }
                     hole.clear()
                     close()
                     if rounds.isLinked {
                         // The hole may already be scored in Sonna Golf, whose figures then count.
                         Task {
-                            if let fresh = await rounds.refresh() { details.take(fresh, .refreshed, midHole: !hole.shots.isEmpty) }
+                            if let fresh = await rounds.refresh() { details.take(fresh, .refreshed, midHole: !hole.shots.isEmpty, replacing: before) }
                         }
                     }
                 } label: {
@@ -336,10 +366,12 @@ struct FinishHoleView: View {
         .interactiveDismissDisabled(progress != nil)
         .onAppear {
             guard strokes.isEmpty else { return }
-            // Start from the shots filmed. Someone with none on film most likely made par.
+            // A hole already scored in Sonna Golf needs no counting. Otherwise start from the
+            // shots filmed; someone with none on film most likely made par.
+            scored = details.taken(in: rounds.round)
             for id in details.everyone {
                 let filmed = hole.strokes(for: id)
-                strokes[id] = filmed > 0 ? filmed : details.overlay.par ?? 1
+                strokes[id] = scored[id] ?? (filmed > 0 ? filmed : details.overlay.par ?? 1)
             }
         }
         .sheet(item: $shared) { clip in ActivityView(url: clip.url) }
@@ -404,6 +436,8 @@ struct FinishHoleView: View {
                         Task { @MainActor in if progress != nil { progress = max(progress ?? 0, done) } }
                     }
                 }.value
+                // Kept before it is shown, so the round video has it even if this one is never shared.
+                kept = await reel.keep(url, hole: details.overlay.hole, replacing: kept) ?? kept
                 made = url
                 shared = SharedClip(url: url)
             } catch {

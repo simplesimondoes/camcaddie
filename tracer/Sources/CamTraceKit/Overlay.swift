@@ -377,6 +377,149 @@ func paintEndCard(_ card: FilmEndCard, into ctx: CGContext, width W: CGFloat, he
     }
 }
 
+/// The scorecard that closes a round film: every hole, and what each player took.
+public struct RoundCard: Codable, Sendable, Equatable {
+    /// The event or round, such as "Saturday Roll Up". Written on the lime band.
+    public var heading = ""
+    public var course = ""
+    /// The holes in the order they were played.
+    public var holes: [Hole] = []
+    /// Four players at most.
+    public var players: [Player] = []
+    public var watermark = ""
+    public var seconds = 4.0
+
+    public struct Hole: Codable, Sendable, Equatable {
+        public var number: Int
+        public var par: Int?
+        public init(number: Int, par: Int? = nil) { self.number = number; self.par = par }
+    }
+
+    public struct Player: Codable, Sendable, Equatable {
+        public var name: String
+        public var colour: Int
+        /// Strokes by hole number. A hole that is missing shows as a dash.
+        public var strokes: [Int: Int]
+        public init(name: String, colour: Int = 0, strokes: [Int: Int]) { self.name = name; self.colour = colour; self.strokes = strokes }
+    }
+
+    public init() {}
+}
+
+/// Fills the frame with the round's scorecard: the nines one above the other, par
+/// and each player's strokes under the hole numbers, and the totals along the bottom.
+/// `ctx` is a plain context over the frame, origin bottom left.
+func paintRoundCard(_ card: RoundCard, into ctx: CGContext, width W: CGFloat, height H: CGFloat) {
+    let u = min(W, H) / 1080
+    let p = Painter(ctx: ctx, height: H)
+    let white = (r: 1.0, g: 1.0, b: 1.0), mute = (r: 0.60, g: 0.71, b: 0.65)
+    ctx.setFillColor(red: ink.r, green: ink.g, blue: ink.b, alpha: 1)
+    ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
+
+    let players = Array(card.players.prefix(4))
+    let nines = stride(from: 0, to: card.holes.count, by: 9).map { Array(card.holes[$0..<min($0 + 9, card.holes.count)]) }
+    let cardW = min(W - 72 * u, 1560 * u), left = (W - cardW) / 2
+    let band = 84 * u, padX = 26 * u, padY = 20 * u, gap = 20 * u
+    let foot = players.isEmpty ? 0 : 104 * u
+    let rowCount = nines.count * (2 + players.count)
+    let gaps = CGFloat(max(0, nines.count - 1)) * gap
+    let rowH = min(68 * u, (H - 170 * u - band - foot - 2 * padY - gaps) / CGFloat(max(1, rowCount)))
+    let cardH = band + 2 * padY + CGFloat(rowCount) * rowH + gaps + foot
+    let top = ((H - cardH) * 0.42).rounded()
+
+    p.box(CGRect(x: left, y: top, width: cardW, height: cardH), forest, radius: 18 * u)
+    p.box(CGRect(x: left, y: top, width: cardW, height: band), lime, radius: 18 * u, corners: (true, true, false, false))
+    let heading = [card.heading, card.course].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
+    p.text(Line(heading.uppercased(), size: 36 * u, weight: 0.4, colour: ink, tracking: 0.04, fit: cardW - 60 * u), x: W / 2, midY: top + band / 2, centred: true)
+
+    // A name column, nine holes, and the nine's sum.
+    let labelW = 150 * u, sumW = 124 * u
+    let cell = (cardW - 2 * padX - labelW - sumW) / 9
+    let size = min(36 * u, rowH * 0.54), small = size * 0.74
+    let x0 = left + padX
+    func centre(_ column: Int) -> CGFloat { x0 + labelW + (CGFloat(column) + 0.5) * cell }
+    let sumX = x0 + labelW + 9 * cell + sumW / 2
+    let standard = card.holes.count == 18 && card.holes.first?.number == 1
+
+    var y = top + band + padY
+    for (n, nine) in nines.enumerated() {
+        // Hole numbers.
+        var mid = y + rowH / 2
+        p.box(CGRect(x: x0, y: y, width: cardW - 2 * padX, height: rowH), ink, alpha: 0.55, radius: 8 * u)
+        p.text(Line("HOLE", size: small, weight: 0.4, colour: mute, tracking: 0.05), x: x0 + 16 * u, midY: mid)
+        for (i, hole) in nine.enumerated() { p.text(Line("\(hole.number)", size: size, weight: 0.4, colour: white), x: centre(i), midY: mid, centred: true) }
+        let sumName = standard ? (n == 0 ? "OUT" : "IN") : "SUM"
+        p.text(Line(sumName, size: small, weight: 0.4, colour: mute, tracking: 0.05), x: sumX, midY: mid, centred: true)
+        y += rowH
+        // Par.
+        mid = y + rowH / 2
+        p.text(Line("PAR", size: small, weight: 0.4, colour: mute, tracking: 0.05), x: x0 + 16 * u, midY: mid)
+        for (i, hole) in nine.enumerated() { p.text(Line(hole.par.map(String.init) ?? "\u{2013}", size: size, weight: 0.23, colour: mute), x: centre(i), midY: mid, centred: true) }
+        if nine.allSatisfy({ $0.par != nil }) {
+            p.text(Line("\(nine.reduce(0) { $0 + ($1.par ?? 0) })", size: size, weight: 0.23, colour: mute), x: sumX, midY: mid, centred: true)
+        }
+        y += rowH
+        // Each player.
+        for player in players {
+            mid = y + rowH / 2
+            p.box(CGRect(x: x0, y: y, width: cardW - 2 * padX, height: 1.5 * u), white, alpha: 0.10)
+            let dot = min(10 * u, rowH * 0.17)
+            p.dot(x: x0 + 16 * u + dot, y: mid, radius: dot, tracerColours[min(max(player.colour, 0), tracerColours.count - 1)])
+            p.text(Line(String(player.name.uppercased().prefix(3)), size: size, weight: 0.56, colour: white, tracking: 0.02), x: x0 + 16 * u + 2 * dot + 12 * u, midY: mid)
+            var sum = 0, scored = 0
+            for (i, hole) in nine.enumerated() {
+                guard let taken = player.strokes[hole.number] else {
+                    p.text(Line("\u{2013}", size: size, weight: 0.23, colour: mute), x: centre(i), midY: mid, centred: true)
+                    continue
+                }
+                sum += taken; scored += 1
+                let under = hole.par.map { taken < $0 } ?? false
+                p.text(Line("\(taken)", size: size, weight: under ? 0.56 : 0.4, colour: under ? lime : white), x: centre(i), midY: mid, centred: true)
+            }
+            if scored > 0 { p.text(Line("\(sum)", size: size, weight: 0.56, colour: white), x: sumX, midY: mid, centred: true) }
+            y += rowH
+        }
+        y += gap
+    }
+    y -= gap
+
+    // The totals: strokes, and the score against par, for each player.
+    if !players.isEmpty {
+        p.box(CGRect(x: x0, y: y + 14 * u, width: cardW - 2 * padX, height: 1.5 * u), white, alpha: 0.18)
+        let slot = (cardW - 2 * padX) / CGFloat(players.count), mid = y + 14 * u + (foot - 14 * u) / 2
+        let big = min(46 * u, slot * 0.17)
+        for (i, player) in players.enumerated() {
+            var gross = 0, toPar = 0, counted = false
+            for hole in card.holes {
+                guard let taken = player.strokes[hole.number] else { continue }
+                gross += taken
+                if let par = hole.par { toPar += taken - par; counted = true }
+            }
+            let name = Line(String(player.name.uppercased().prefix(3)), size: big * 0.8, weight: 0.56, colour: white, tracking: 0.02)
+            let total = Line(gross > 0 ? "\(gross)" : "\u{2013}", size: big, weight: 0.56, colour: white)
+            let score = Line(counted ? scoreLabel(toPar) : "", size: big, weight: 0.56, colour: lime)
+            let dot = big * 0.22, space = big * 0.38
+            let width = 2 * dot + space * 0.7 + name.width + space + total.width + (counted ? space + score.width : 0)
+            var x = x0 + (CGFloat(i) + 0.5) * slot - width / 2
+            p.dot(x: x + dot, y: mid, radius: dot, tracerColours[min(max(player.colour, 0), tracerColours.count - 1)])
+            x += 2 * dot + space * 0.7
+            p.text(name, x: x, midY: mid); x += name.width + space
+            p.text(total, x: x, midY: mid); x += total.width + space
+            if counted { p.text(score, x: x, midY: mid) }
+        }
+    }
+    if !card.watermark.isEmpty {
+        p.text(Line(card.watermark.uppercased(), size: 31 * u, weight: 0.4, colour: white, tracking: 0.03), x: W / 2, midY: top + cardH + 62 * u, centred: true)
+    }
+}
+
+/// The round's scorecard as a picture, the size of a frame.
+public func roundCardImage(_ card: RoundCard, width: Int, height: Int) -> CGImage? {
+    guard width > 0, height > 0, let ctx = overlayContext(width: width, height: height) else { return nil }
+    paintRoundCard(card, into: ctx, width: CGFloat(width), height: CGFloat(height))
+    return ctx.makeImage()
+}
+
 private func overlayContext(width: Int, height: Int) -> CGContext? {
     CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
               space: CGColorSpace(name: CGColorSpace.sRGB)!,

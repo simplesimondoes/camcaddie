@@ -448,6 +448,20 @@ public func camtraceMain(_ arguments: [String]) async -> Int32 {
                 shots.append(FilmShot(analysis: t, range: start...(s.length.map { start + $0 } ?? whole.upperBound), overlay: s.overlay, colour: s.colour ?? 0))
             }
             try await exportFilm(shots, endCard: spec.endCard, to: URL(fileURLWithPath: opt("--out") ?? "film.mp4"))
+        case "join":
+            // camtrace join <first.mp4> --with second.mp4,third.mp4 [--scorecard card.json] --out round.mp4
+            let rest = (opt("--with") ?? "").split(separator: ",").map { URL(fileURLWithPath: String($0)) }
+            let card = try opt("--scorecard").map { try JSONDecoder().decode(RoundCard.self, from: Data(contentsOf: URL(fileURLWithPath: $0))) }
+            try await joinFilms([target] + rest, scorecard: card, to: URL(fileURLWithPath: opt("--out") ?? "round.mp4"))
+        case "scorecard":
+            // camtrace scorecard <card.json> --size 1080x1920 --out card.png
+            let card = try JSONDecoder().decode(RoundCard.self, from: Data(contentsOf: target))
+            let size = (opt("--size") ?? "1920x1080").split(separator: "x").compactMap { Int($0) }
+            guard size.count == 2, let image = roundCardImage(card, width: size[0], height: size[1]) else { usage() }
+            let out = URL(fileURLWithPath: opt("--out") ?? "card.png")
+            guard let dest = CGImageDestinationCreateWithURL(out as CFURL, "public.png" as CFString, 1, nil) else { usage() }
+            CGImageDestinationAddImage(dest, image, nil)
+            CGImageDestinationFinalize(dest)
         case "trim":
             // camtrace trim <clip> --json analysis.json --from s --to s --out cut.mov --json-out cut.json
             guard let j = opt("--json") else { usage() }

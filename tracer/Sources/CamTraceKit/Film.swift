@@ -294,3 +294,132 @@ public func exportFilm(_ shots: [FilmShot], endCard: FilmEndCard? = nil, to outp
     await writer.finishWriting()
     if writer.status != .completed { throw writer.error ?? Err("the film could not be written") }
 }
+
+/// A few seconds of the round's scorecard, as a video with no sound.
+public func exportRoundCard(_ card: RoundCard, width: Int, height: Int, to output: URL) async throws {
+    let W = max(2, width / 2 * 2), H = max(2, height / 2 * 2)
+    let space = CGColorSpace(name: CGColorSpace.sRGB)!
+    let info = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+    let stride = W * 4
+    var picture = [UInt8](repeating: 0, count: stride * H)
+    picture.withUnsafeMutableBytes { raw in
+        guard let ctx = CGContext(data: raw.baseAddress, width: W, height: H, bitsPerComponent: 8, bytesPerRow: stride, space: space, bitmapInfo: info) else { return }
+        paintRoundCard(card, into: ctx, width: CGFloat(W), height: CGFloat(H))
+    }
+
+    try? FileManager.default.removeItem(at: output)
+    let writer = try AVAssetWriter(outputURL: output, fileType: .mp4)
+    let vIn = AVAssetWriterInput(mediaType: .video, outputSettings: exportVideoSettings(width: W, height: H, fps: 30, for: writer))
+    let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: vIn, sourcePixelBufferAttributes: [
+        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+        kCVPixelBufferWidthKey as String: W, kCVPixelBufferHeightKey as String: H,
+    ])
+    writer.add(vIn)
+    guard writer.startWriting() else { throw writer.error ?? Err("scorecard writer failed") }
+    writer.startSession(atSourceTime: .zero)
+    let frames = max(1, Int((card.seconds * 30).rounded()))
+    for n in 0..<frames {
+        try await waitUntilReady(vIn, writer)
+        guard let pool = adaptor.pixelBufferPool else { throw Err("no pixel buffers for the scorecard") }
+        var made: CVPixelBuffer?
+        CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made)
+        guard let dst = made else { throw Err("no pixel buffer for the scorecard") }
+        CVPixelBufferLockBaseAddress(dst, [])
+        let dStride = CVPixelBufferGetBytesPerRow(dst), dBase = CVPixelBufferGetBaseAddress(dst)!
+        picture.withUnsafeBytes { raw in
+            for y in 0..<H { memcpy(dBase + y * dStride, raw.baseAddress! + y * stride, min(dStride, stride)) }
+        }
+        CVPixelBufferUnlockBaseAddress(dst, [])
+        adaptor.append(dst, withPresentationTime: CMTime(value: CMTimeValue(n), timescale: 30))
+    }
+    vIn.markAsFinished()
+    writer.endSession(atSourceTime: CMTime(value: CMTimeValue(frames), timescale: 30))
+    await writer.finishWriting()
+    if writer.status != .completed { throw writer.error ?? Err("the scorecard could not be written") }
+}
+
+public enum JoinError: Error {
+    case nothingToJoin
+    case unreadable(URL)
+    case failed
+}
+
+/// Joins finished videos end to end, in the order given: the holes of a round, as
+/// one film. Videos that all have one size are copied as they are, which is quick
+/// and loses nothing. A different shape is fitted inside the first video's, with
+/// black bars, and the film is encoded again. `scorecard` closes the film with the
+/// round's card.
+public func joinFilms(_ films: [URL], scorecard: RoundCard? = nil, to output: URL) async throws {
+    guard !films.isEmpty else { throw JoinError.nothingToJoin }
+    var films = films
+    // The scorecard is a short video of its own, the size of the first hole's, joined on like another hole.
+    var cardFile: URL?
+    if let scorecard, scorecard.seconds > 0,
+       let track = try await AVURLAsset(url: films[0]).loadTracks(withMediaType: .video).first {
+        let size = try await track.load(.naturalSize)
+        let file = output.deletingLastPathComponent().appendingPathComponent("scorecard-\(UUID().uuidString).mp4")
+        try await exportRoundCard(scorecard, width: Int(size.width), height: Int(size.height), to: file)
+        films.append(file)
+        cardFile = file
+    }
+    defer { if let cardFile { try? FileManager.default.removeItem(at: cardFile) } }
+    let composition = AVMutableComposition()
+    guard let video = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
+          let audio = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { throw JoinError.failed }
+
+    var parts: [(range: CMTimeRange, size: CGSize)] = []
+    // What has to match for parts to be copied untouched: codec, size and bit depth.
+    var kinds: Set<String> = []
+    var cursor = CMTime.zero
+    var hasSound = false
+    for url in films {
+        let asset = AVURLAsset(url: url)
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw JoinError.unreadable(url) }
+        // The picture decides how long a part is: its sound can run a frame over.
+        let span = try await track.load(.timeRange)
+        try video.insertTimeRange(span, of: track, at: cursor)
+        if let sound = try await asset.loadTracks(withMediaType: .audio).first {
+            let heard = try await sound.load(.timeRange).intersection(span)
+            if heard.duration > .zero {
+                try audio.insertTimeRange(heard, of: sound, at: cursor + (heard.start - span.start))
+                hasSound = true
+            }
+        }
+        for format in try await track.load(.formatDescriptions) {
+            let size = CMVideoFormatDescriptionGetDimensions(format)
+            let depth = (CMFormatDescriptionGetExtensions(format) as? [String: Any])?["BitsPerComponent"] as? Int ?? 8
+            kinds.insert("\(CMFormatDescriptionGetMediaSubType(format)) \(size.width)x\(size.height) \(depth)")
+        }
+        parts.append((CMTimeRange(start: cursor, duration: span.duration), try await track.load(.naturalSize)))
+        cursor = cursor + span.duration
+    }
+    if !hasSound { composition.removeTrack(audio) }
+
+    let size = parts[0].size
+    let sameShape = kinds.count == 1 && parts.allSatisfy { $0.size == size }
+    guard let export = AVAssetExportSession(asset: composition, presetName: sameShape ? AVAssetExportPresetPassthrough : AVAssetExportPresetHEVCHighestQuality) else {
+        throw JoinError.failed
+    }
+    if !sameShape {
+        let fitted = AVMutableVideoComposition()
+        fitted.renderSize = size
+        fitted.frameDuration = CMTime(value: 1, timescale: 30)
+        fitted.instructions = parts.map { part in
+            let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: video)
+            let k = min(size.width / part.size.width, size.height / part.size.height)
+            layer.setTransform(CGAffineTransform(scaleX: k, y: k)
+                .concatenating(CGAffineTransform(translationX: (size.width - part.size.width * k) / 2, y: (size.height - part.size.height * k) / 2)), at: part.range.start)
+            let instruction = AVMutableVideoCompositionInstruction()
+            instruction.timeRange = part.range
+            instruction.layerInstructions = [layer]
+            return instruction
+        }
+        export.videoComposition = fitted
+    }
+    try? FileManager.default.removeItem(at: output)
+    export.outputURL = output
+    export.outputFileType = .mp4
+    export.shouldOptimizeForNetworkUse = true
+    await export.export()
+    guard export.status == .completed else { throw export.error ?? JoinError.failed }
+}

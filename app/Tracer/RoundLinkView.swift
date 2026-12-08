@@ -6,6 +6,7 @@ import SwiftUI
 struct RoundLinkView: View {
     let rounds: RoundStore
     @Bindable var details: ShotDetails
+    let reel: ReelStore
     /// True while shots are already filmed on the current hole.
     let midHole: Bool
     @Environment(\.dismiss) private var dismiss
@@ -39,29 +40,35 @@ struct RoundLinkView: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
                 .padding(.top, 4)
-            Text("The hole, par, length and your score come from this round. They are written on the video for you.")
-                .sonnaBody()
-                .padding(.top, 10)
 
-            VStack(spacing: 0) {
-                Rectangle().fill(Sonna.line).frame(height: 1)
-                if !round.player.isEmpty { SonnaRow(label: "Player", value: round.player) }
-                if !round.course.isEmpty { SonnaRow(label: "Course", value: round.course) }
-                SonnaRow(label: "Score", value: Self.score(round))
-                SonnaRow(label: round.nextHole == nil ? "Round" : "Next hole", value: Self.next(round, unit: details.overlay.unit))
-                TimelineView(.periodic(from: .now, by: 30)) { _ in
-                    SonnaRow(label: "Updated", value: Self.age(round.fetched))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("The hole, par, length and score come from this round. Pick a hole to film it, or to make its video after the round.")
+                        .sonnaBody()
+                        .padding(.top, 10)
+
+                    VStack(spacing: 0) {
+                        Rectangle().fill(Sonna.line).frame(height: 1)
+                        if !round.player.isEmpty { SonnaRow(label: "Player", value: round.player) }
+                        if !round.course.isEmpty { SonnaRow(label: "Course", value: round.course) }
+                        SonnaRow(label: "Score", value: round.nextHole == nil && round.holesPlayed > 0 ? "\(Self.score(round)), finished" : Self.score(round))
+                        TimelineView(.periodic(from: .now, by: 30)) { _ in
+                            SonnaRow(label: "Updated", value: Self.age(round.fetched))
+                        }
+                    }
+                    .padding(.top, 22)
+
+                    holes(round)
                 }
             }
-            .padding(.top, 22)
+            .scrollBounceBehavior(.basedOnSize)
 
             problem
 
-            Spacer()
-
             Button {
+                let before = rounds.round
                 Task {
-                    if let fresh = await rounds.refresh() { details.take(fresh, .refreshed, midHole: midHole) }
+                    if let fresh = await rounds.refresh() { details.take(fresh, .refreshed, midHole: midHole, replacing: before) }
                 }
             } label: {
                 if rounds.busy {
@@ -175,17 +182,83 @@ struct RoundLinkView: View {
         return "\(ShotOverlay.scoreText(round.scoreToPar)) through \(played)"
     }
 
-    /// "Hole 7 · Par 4 · 365 m", or that the round is finished.
-    private static func next(_ round: SonnaRound, unit: String) -> String {
-        guard let number = round.nextHole else { return "Finished" }
-        var parts = ["Hole \(number)"]
-        if let card = round.hole(number) {
-            if let par = card.par { parts.append("Par \(par)") }
-            if let metres = card.metres {
-                parts.append(unit == "m" ? "\(metres) m" : "\(Int((Double(metres) * 1.0936).rounded())) yd")
+    /// The card, hole by hole in the order played. Tapping one moves the video to that
+    /// hole, with the score everyone had on its tee.
+    private func holes(_ round: SonnaRound) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Holes").sonnaLabel()
+                .padding(.top, 26)
+                .padding(.bottom, 10)
+            Rectangle().fill(Sonna.line).frame(height: 1)
+            ForEach(round.order, id: \.number) { card in
+                let current = details.overlay.hole == card.number
+                Button {
+                    // The hole being filmed keeps its shots and their numbers.
+                    if !(midHole && current) { details.pick(hole: card.number, from: round) }
+                    dismiss()
+                } label: {
+                    row(card, in: round, current: current)
+                }
+                .buttonStyle(.plain)
+                .disabled(midHole && !current)
+                .opacity(midHole && !current ? 0.4 : 1)
+                .accessibilityLabel("Hole \(card.number)")
+                .accessibilityAddTraits(current ? .isSelected : [])
+            }
+            if midHole, let filming = details.overlay.hole {
+                Text("Finish hole \(filming), or remove its shots, to move to another hole.")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Sonna.inkMute)
+                    .padding(.top, 12)
             }
         }
-        return parts.joined(separator: " \u{00B7} ")
+        .padding(.bottom, 16)
+    }
+
+    private func row(_ card: SonnaRound.Hole, in round: SonnaRound, current: Bool) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text("\(card.number)")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(current ? Sonna.signalInk : Sonna.ink)
+                    .frame(width: 28, height: 28)
+                    .background(current ? Sonna.signal : Sonna.paperSoft, in: Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(Self.describe(card, unit: details.overlay.unit))
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Sonna.ink)
+                    if current {
+                        Text("On the video now")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Sonna.inkMute)
+                    }
+                }
+                Spacer()
+                if reel.has(hole: card.number) {
+                    Image(systemName: "film")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Sonna.inkMute)
+                        .accessibilityLabel("Video made")
+                }
+                Text(round.strokes[card.number].map(String.init) ?? (round.noReturn.contains(card.number) ? "NR" : ""))
+                    .font(.system(size: 17, weight: .bold)).monospacedDigit()
+                    .foregroundStyle(Sonna.ink)
+                    .frame(minWidth: 28, alignment: .trailing)
+            }
+            .frame(minHeight: 48)
+            Rectangle().fill(Sonna.line).frame(height: 1)
+        }
+        .contentShape(Rectangle())
+    }
+
+    /// "Par 4 · 365 m", as far as the card knows.
+    private static func describe(_ card: SonnaRound.Hole, unit: String) -> String {
+        var parts: [String] = []
+        if let par = card.par { parts.append("Par \(par)") }
+        if let metres = card.metres {
+            parts.append(unit == "m" ? "\(metres) m" : "\(Int((Double(metres) * 1.0936).rounded())) yd")
+        }
+        return parts.isEmpty ? "Hole \(card.number)" : parts.joined(separator: " \u{00B7} ")
     }
 
     private static func age(_ date: Date) -> String {

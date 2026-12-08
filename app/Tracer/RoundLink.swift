@@ -85,7 +85,30 @@ struct SonnaRound: Codable, Equatable {
 
     func hole(_ number: Int) -> Hole? { holes.first { $0.number == number } }
 
-    private func isPlayed(_ number: Int) -> Bool { strokes[number] != nil || noReturn.contains(number) }
+    func isPlayed(_ number: Int) -> Bool { strokes[number] != nil || noReturn.contains(number) }
+
+    /// The holes this player meets before `number`.
+    private func holes(before number: Int) -> [Hole] {
+        let order = order
+        guard let at = order.firstIndex(where: { $0.number == number }) else { return order }
+        return Array(order[..<at])
+    }
+
+    /// True when every hole before `number` is scored, so the card says exactly how
+    /// the player stood on its tee.
+    func isSettled(before number: Int) -> Bool { holes(before: number).allSatisfy { isPlayed($0.number) } }
+
+    /// The score against par on the tee of `number`, and how many holes were behind
+    /// the player by then. Give a round mate's strokes for their score, not this player's.
+    func standing(before number: Int, strokes other: [Int: Int]? = nil) -> (score: Int, through: Int) {
+        let earlier = holes(before: number)
+        let taken = other ?? strokes
+        let score = earlier.reduce(0) { sum, hole in
+            guard let shots = taken[hole.number], let par = hole.par else { return sum }
+            return sum + shots - par
+        }
+        return (score, earlier.filter { other == nil ? isPlayed($0.number) : taken[$0.number] != nil }.count)
+    }
 
     var holesPlayed: Int { holes.filter { isPlayed($0.number) }.count }
 
@@ -335,15 +358,20 @@ enum RoundTake {
     case linked
     /// Read again: Sonna Golf's score counts unless a hole finished here has not been entered there yet.
     case refreshed
-    /// Only the par and length of the hole already chosen.
+    /// A hole chosen by hand: its par and length, and the score as it stood on its tee
+    /// when the card is complete up to there.
     case card
 }
 
 extension ShotOverlay {
     /// Fills in what the linked round knows. `midHole` is true while shots are already
     /// filmed on the current hole, so the hole is not changed under them.
-    /// `previous` is the round that was linked before a fresh link, so initials the
-    /// tracer filled in from it give way to the new player's, and typed ones stay.
+    /// `previous` is the round as it was known before this: on a fresh link, initials
+    /// the tracer filled in from it give way to the new player's, and typed ones stay;
+    /// on a refresh, it tells a hole being played live from one picked off the card.
+    ///
+    /// The score is always the one the player had on the tee of the hole being filmed,
+    /// so a video made after the round reads as it would have on the day.
     mutating func take(_ round: SonnaRound, _ how: RoundTake, midHole: Bool, replacing previous: SonnaRound? = nil) {
         if how != .card {
             let name = round.course.isEmpty ? round.event : round.course
@@ -351,9 +379,12 @@ extension ShotOverlay {
             if initials.isEmpty || (how == .linked && initials == previous?.initials) { initials = round.initials }
             let behind = how == .refreshed && (through ?? 0) > round.holesPlayed
             if !behind {
-                scoreToPar = round.scoreToPar
-                through = round.holesPlayed
-                if !midHole || hole == nil, let next = round.nextHole, next != hole {
+                // A hole that was already scored when it was chosen was picked off the card,
+                // and stays. Only the hole being played live moves on with the round.
+                let picked = how == .refreshed && hole.map { previous?.isPlayed($0) ?? false } ?? false
+                // A round linked once it is over starts at its first hole.
+                let next = round.nextHole ?? (how == .linked ? round.order.first?.number : nil)
+                if (!midHole || hole == nil) && !picked, let next, next != hole {
                     hole = next
                     if !midHole {
                         shot = 1
@@ -361,7 +392,15 @@ extension ShotOverlay {
                         toPin = nil
                     }
                 }
+                if let hole, round.hole(hole) != nil {
+                    (scoreToPar, through) = round.standing(before: hole)
+                } else {
+                    scoreToPar = round.scoreToPar
+                    through = round.holesPlayed
+                }
             }
+        } else if let hole, round.hole(hole) != nil, round.isSettled(before: hole) {
+            (scoreToPar, through) = round.standing(before: hole)
         }
         guard let hole, let card = round.hole(hole) else { return }
         par = card.par

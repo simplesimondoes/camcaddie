@@ -141,7 +141,7 @@ extension DetailsView {
     /// A different hole or unit: take that hole's par and length from the linked round.
     private func card() {
         guard let round else { return }
-        details.overlay.take(round, .card, midHole: true)
+        details.take(round, .card, midHole: true)
     }
 }
 

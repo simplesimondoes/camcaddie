@@ -14,6 +14,8 @@ struct ContentView: View {
     @State private var rounds = RoundStore()
     @State private var linking = false
     @State private var choosing = false
+    @State private var reel = ReelStore()
+    @State private var reeling = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -24,7 +26,7 @@ struct ContentView: View {
                 if hole.shots.isEmpty && details.overlay.hole == nil {
                     start
                 } else {
-                    HoleView(hole: hole, details: details, rounds: rounds) {
+                    HoleView(hole: hole, details: details, rounds: rounds, reel: reel) {
                         linking = true
                     } sources: {
                         sources(record: details.isGroup
@@ -67,7 +69,7 @@ struct ContentView: View {
             }
         }
         .sheet(isPresented: $linking) {
-            RoundLinkView(rounds: rounds, details: details, midHole: !hole.shots.isEmpty)
+            RoundLinkView(rounds: rounds, details: details, reel: reel, midHole: !hole.shots.isEmpty)
         }
         .onOpenURL { link in
             // Sonna Golf hands a round over by opening sonnatracer://round?token=…
@@ -83,8 +85,9 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             // Coming back from Sonna Golf, where a score may just have been entered.
             guard phase == .active, rounds.isLinked, let last = rounds.round?.fetched, Date().timeIntervalSince(last) > 60 else { return }
+            let before = rounds.round
             Task {
-                if let round = await rounds.refresh() { details.take(round, .refreshed, midHole: !hole.shots.isEmpty) }
+                if let round = await rounds.refresh() { details.take(round, .refreshed, midHole: !hole.shots.isEmpty, replacing: before) }
             }
         }
         .fileImporter(isPresented: $showFiles, allowedContentTypes: [.movie]) { result in
@@ -126,6 +129,12 @@ struct ContentView: View {
                     SonnaRow(label: "Players", value: details.isGroup ? details.everyone.map(details.label).joined(separator: ", ") : "Just you", opens: true)
                 }
                 .buttonStyle(.plain)
+                if !reel.films.isEmpty {
+                    Button { reeling = true } label: {
+                        SonnaRow(label: "Round video", value: reel.summary, opens: true)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
             .padding(.top, 28)
 
@@ -137,6 +146,7 @@ struct ContentView: View {
         .padding(.bottom, 12)
         .sheet(isPresented: $editing) { DetailsView(details: details, round: rounds.round) }
         .sheet(isPresented: $choosing) { PlayersView(details: details, hole: hole, round: rounds.round) }
+        .sheet(isPresented: $reeling) { ReelView(reel: reel, round: rounds.round, details: details) }
     }
 
     /// The three ways a clip gets in: the camera, the photo library, a file.

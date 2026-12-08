@@ -114,6 +114,23 @@ extension ShotDetails {
         return card
     }
 
+    /// The scorecard that closes the round video: the owner, and the partners who were
+    /// added from the round. Nil until the round has a score on it.
+    func roundCard(_ round: SonnaRound) -> RoundCard? {
+        guard !round.strokes.isEmpty else { return nil }
+        var card = RoundCard()
+        card.heading = round.event
+        card.course = round.course
+        card.holes = round.order.map { RoundCard.Hole(number: $0.number, par: $0.par) }
+        card.players = [RoundCard.Player(name: label(nil), colour: 0, strokes: round.strokes)]
+        for partner in partners {
+            guard let mate = round.mates?.first(where: { $0.id == partner.sonna }), !mate.strokes.isEmpty else { continue }
+            card.players.append(RoundCard.Player(name: label(partner.id), colour: partner.colour, strokes: mate.strokes))
+        }
+        card.watermark = overlay.watermark
+        return card
+    }
+
     /// Moves everyone on to the next tee after a hole that took each of them `strokes`.
     func advance(strokes: [UUID?: Int]) {
         if let par = overlay.par {
@@ -129,11 +146,44 @@ extension ShotDetails {
         // A hole finished here but not yet entered in Sonna Golf: the figures here are the newer ones.
         let behind = how == .refreshed && (overlay.through ?? 0) > round.holesPlayed
         overlay.take(round, how, midHole: midHole, replacing: previous)
-        guard how != .card, !behind else { return }
+        guard !behind else { return }
+        // A hole chosen by hand ahead of the card: nobody's score is known there yet.
+        if how == .card, !(overlay.hole.map { round.hole($0) != nil && round.isSettled(before: $0) } ?? false) { return }
         for index in partners.indices {
             guard let id = partners[index].sonna, let mate = round.mates?.first(where: { $0.id == id }) else { continue }
-            partners[index].scoreToPar = round.scoreToPar(mate.strokes)
+            partners[index].scoreToPar = standing(mate, in: round)
         }
+    }
+
+    /// How a round mate stood on the tee of the hole being filmed.
+    func standing(_ mate: SonnaRound.Mate, in round: SonnaRound) -> Int {
+        guard let hole = overlay.hole, round.hole(hole) != nil else { return round.scoreToPar(mate.strokes) }
+        return round.standing(before: hole, strokes: mate.strokes).score
+    }
+
+    /// Moves to a hole of the linked round, to film it or to make its video afterwards.
+    func pick(hole number: Int, from round: SonnaRound) {
+        var next = overlay
+        next.hole = number
+        next.shot = 1
+        next.club = ""
+        next.toPin = nil
+        overlay = next
+        playing = nil
+        take(round, .card, midHole: false)
+    }
+
+    /// What the linked round says each player took on the hole being filmed, the owner
+    /// under nil. Empty for a hole not scored yet.
+    func taken(in round: SonnaRound?) -> [UUID?: Int] {
+        guard let round, let hole = overlay.hole else { return [:] }
+        var taken: [UUID?: Int] = [:]
+        if let mine = round.strokes[hole] { taken[nil] = mine }
+        for partner in partners {
+            guard let id = partner.sonna, let shots = round.mates?.first(where: { $0.id == id })?.strokes[hole] else { continue }
+            taken[partner.id] = shots
+        }
+        return taken
     }
 }
 
@@ -230,7 +280,7 @@ struct PlayersView: View {
             if details.partners.count < Players.most {
                 ForEach(suggestions.prefix(Players.most - details.partners.count), id: \.id) { mate in
                     Button {
-                        details.addPartner(initials: mate.initials, scoreToPar: round?.scoreToPar(mate.strokes) ?? 0, sonna: mate.id)
+                        details.addPartner(initials: mate.initials, scoreToPar: round.map { details.standing(mate, in: $0) } ?? 0, sonna: mate.id)
                     } label: {
                         Label("Add \(mate.name)", systemImage: "plus")
                     }
