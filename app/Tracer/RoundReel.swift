@@ -93,6 +93,8 @@ struct ReelView: View {
     let reel: ReelStore
     var round: SonnaRound?
     let details: ShotDetails
+    /// True on the Videos tab, where there is nothing to close.
+    var embedded = false
     @Environment(\.dismiss) private var dismiss
     @State private var joining = false
     @State private var made: URL?
@@ -115,12 +117,15 @@ struct ReelView: View {
             HStack {
                 Text("Round video").sonnaLabel()
                 Spacer()
-                Button("Done") { dismiss() }
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Sonna.ink)
-                    .frame(height: 44)
-                    .disabled(joining)
+                if !embedded {
+                    Button("Done") { dismiss() }
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Sonna.ink)
+                        .frame(height: 44)
+                        .disabled(joining)
+                }
             }
+            .frame(minHeight: 44)
             .padding(.top, 12)
             Text(films.isEmpty ? "No holes yet" : films.count == 1 ? "1 hole ready" : "\(films.count) holes ready").sonnaDisplay()
                 .padding(.top, 4)

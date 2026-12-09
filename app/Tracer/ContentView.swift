@@ -9,15 +9,31 @@ struct ContentView: View {
     @State private var pick: PhotosPickerItem?
     @State private var showFiles = false
     @State private var showCamera = false
-    @State private var editing = false
     @State private var marking: MarkRequest?
     @State private var rounds = RoundStore()
-    @State private var linking = false
+    @State private var tab = AppTab.film
     @State private var choosing = false
     @State private var reel = ReelStore()
-    @State private var reeling = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.webAuthenticationSession) private var web
+    @Environment(\.colorScheme) private var scheme
+
+    /// The start screen is always on forest, and the bar under it with it.
+    private var onHero: Bool { tab == .film && hole.shots.isEmpty && details.overlay.hole == nil }
+
+    @ViewBuilder private var film: some View {
+        if onHero {
+            start
+        } else {
+            HoleView(hole: hole, details: details, rounds: rounds, reel: reel) {
+                tab = .round
+            } sources: {
+                sources(record: details.isGroup
+                    ? "Record \(details.label(details.playing)), shot \(hole.nextShot(for: details.playing))"
+                    : "Record shot \(hole.nextShot(for: details.playing))")
+            }
+        }
+    }
 
     var body: some View {
         @Bindable var model = model
@@ -25,17 +41,23 @@ struct ContentView: View {
             Sonna.paper.ignoresSafeArea()
             switch model.phase {
             case .idle:
-                if hole.shots.isEmpty && details.overlay.hole == nil {
-                    start
-                } else {
-                    HoleView(hole: hole, details: details, rounds: rounds, reel: reel) {
-                        linking = true
-                    } sources: {
-                        sources(record: details.isGroup
-                            ? "Record \(details.label(details.playing)), shot \(hole.nextShot(for: details.playing))"
-                            : "Record shot \(hole.nextShot(for: details.playing))")
+                VStack(spacing: 0) {
+                    Group {
+                        switch tab {
+                        case .film: film
+                        case .round:
+                            RoundLinkView(rounds: rounds, details: details, reel: reel, midHole: !hole.shots.isEmpty, embedded: true,
+                                          picked: { tab = .film }, players: { choosing = true },
+                                          playersSummary: details.playersSummary(round: rounds.round))
+                        case .videos:
+                            ReelView(reel: reel, round: rounds.round, details: details, embedded: true)
+                        }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    TabBar(tab: $tab)
                 }
+                .environment(\.colorScheme, onHero ? .dark : scheme)
+                .sheet(isPresented: $choosing) { PlayersView(details: details, hole: hole, round: rounds.round, made: reel.films.count) }
             case .working(let status): working(status)
             case .done(let analysis):
                 ResultView(analysis: analysis, details: details, hole: hole, note: model.lineNote, markMissed: $model.markMissed) {
@@ -70,9 +92,6 @@ struct ContentView: View {
                 marking = nil
             }
         }
-        .sheet(isPresented: $linking) {
-            RoundLinkView(rounds: rounds, details: details, reel: reel, midHole: !hole.shots.isEmpty)
-        }
         .onOpenURL { link in
             // Sonna Golf hands a round over by opening sonnatracer://round?token=…
             guard let pass = RoundPass(link: link) else { return }
@@ -100,7 +119,7 @@ struct ContentView: View {
 
     /// Shows the link sheet and reads the round a pass stands for.
     private func take(_ pass: RoundPass) {
-        linking = true
+        tab = .round
         let before = rounds.round
         Task {
             if let round = await rounds.link(pass) {
@@ -118,12 +137,12 @@ struct ContentView: View {
             case .closed: break
             case .failed:
                 rounds.problem = SonnaConnect.problem
-                linking = true
+                tab = .round
             }
         }
     }
 
-    /// The first thing anyone sees: a traced shot playing, and the ways in under it.
+    /// The first thing anyone sees: a traced shot playing, with the ways in under it.
     /// Always on forest, like the graphics the app writes on a video.
     private var start: some View {
         ZStack(alignment: .bottom) {
@@ -137,57 +156,38 @@ struct ContentView: View {
                 .overlay(alignment: .bottom) {
                     LinearGradient(stops: [
                         .init(color: Sonna.paper.opacity(0), location: 0),
-                        .init(color: Sonna.paper.opacity(0.8), location: 0.45),
-                        .init(color: Sonna.paper, location: 0.72),
+                        .init(color: Sonna.paper, location: 1),
                     ], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 320)
+                    .frame(height: 48)
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
-                .padding(.bottom, 250)
+                // Ends just under the clip's own shot card, where the buttons begin.
+                .padding(.bottom, 170)
                 .ignoresSafeArea(edges: .top)
 
             VStack(alignment: .leading, spacing: 0) {
-                Text(Brand.name).sonnaLabel()
-                Text("Trace the shot.\nPost the hole.").sonnaDisplay()
-                    .padding(.top, 8)
-                Text("Film from behind, keep the phone still and leave the sound on. The ball's flight is drawn on for you.")
-                    .sonnaBody()
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 10)
-
-                VStack(spacing: 0) {
-                    Rectangle().fill(Sonna.line).frame(height: 1)
-                    Button { if rounds.round != nil { linking = true } else { connect() } } label: {
-                        SonnaRow(label: "Sonna Golf", value: rounds.round.map { $0.event.isEmpty ? "Linked" : $0.event } ?? "Connect", opens: true)
-                    }
-                    .buttonStyle(.plain)
-                    Button { choosing = true } label: {
-                        SonnaRow(label: "Players", value: details.playersSummary(round: rounds.round), opens: true)
-                    }
-                    .buttonStyle(.plain)
-                    Button { editing = true } label: {
-                        SonnaRow(label: "Video details", value: details.summary, opens: true)
-                    }
-                    .buttonStyle(.plain)
-                    if !reel.films.isEmpty {
-                        Button { reeling = true } label: {
-                            SonnaRow(label: "Round video", value: reel.summary, opens: true)
+                if rounds.round == nil {
+                    Button { connect() } label: {
+                        HStack(spacing: 6) {
+                            Text("Scoring in Sonna Golf? Connect your round")
+                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
                         }
-                        .buttonStyle(.plain)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Sonna.signal)
+                        .frame(minHeight: 44)
                     }
+                    .buttonStyle(.plain)
+                } else {
+                    Text("Film from behind, keep the phone still and leave the sound on.")
+                        .sonnaBody()
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: 44)
                 }
-                .padding(.top, 18)
-                .padding(.bottom, 16)
-
                 sources(record: "Record a shot")
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 12)
         }
-        .environment(\.colorScheme, .dark)
-        .sheet(isPresented: $editing) { DetailsView(details: details, round: rounds.round) }
-        .sheet(isPresented: $choosing) { PlayersView(details: details, hole: hole, round: rounds.round, made: reel.films.count) }
-        .sheet(isPresented: $reeling) { ReelView(reel: reel, round: rounds.round, details: details) }
     }
 
     /// The three ways a clip gets in: the camera, the photo library, a file.
@@ -253,5 +253,58 @@ struct ContentView: View {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 12)
+    }
+}
+
+enum AppTab: CaseIterable {
+    case film, round, videos
+
+    var title: String {
+        switch self {
+        case .film: "Film"
+        case .round: "Round"
+        case .videos: "Videos"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .film: "video"
+        case .round: "flag"
+        case .videos: "film.stack"
+        }
+    }
+}
+
+/// The bar along the bottom, in the shape of Sonna Golf's: paper, a hairline on top,
+/// ink for the tab you are on.
+struct TabBar: View {
+    @Binding var tab: AppTab
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(Sonna.line).frame(height: 1)
+            HStack(spacing: 0) {
+                ForEach(AppTab.allCases, id: \.self) { item in
+                    let on = item == tab
+                    Button { tab = item } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: on ? item.symbol + ".fill" : item.symbol)
+                                .font(.system(size: 20, weight: on ? .semibold : .regular))
+                                .frame(height: 24)
+                            Text(item.title)
+                                .font(.system(size: 11, weight: on ? .bold : .medium))
+                        }
+                        .foregroundStyle(on ? Sonna.ink : Sonna.inkMute)
+                        .frame(maxWidth: .infinity, minHeight: 56)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 8)
+        }
+        .background(Sonna.paper.ignoresSafeArea(edges: .bottom))
     }
 }

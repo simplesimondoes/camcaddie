@@ -9,6 +9,13 @@ struct RoundLinkView: View {
     let reel: ReelStore
     /// True while shots are already filmed on the current hole.
     let midHole: Bool
+    /// True on the Round tab, where there is nothing to close.
+    var embedded = false
+    /// Called when a hole is picked, so the tab can move to filming it.
+    var picked: () -> Void = {}
+    /// Opens the players sheet, on the Round tab.
+    var players: (() -> Void)?
+    var playersSummary = ""
     @Environment(\.dismiss) private var dismiss
     @Environment(\.webAuthenticationSession) private var web
 
@@ -17,11 +24,14 @@ struct RoundLinkView: View {
             HStack {
                 Text("Sonna Golf").sonnaLabel()
                 Spacer()
-                Button("Done") { dismiss() }
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Sonna.ink)
-                    .frame(height: 44)
+                if !embedded {
+                    Button("Done") { dismiss() }
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Sonna.ink)
+                        .frame(height: 44)
+                }
             }
+            .frame(minHeight: 44)
             .padding(.top, 12)
 
             if let round = rounds.round {
@@ -56,6 +66,7 @@ struct RoundLinkView: View {
                         TimelineView(.periodic(from: .now, by: 30)) { _ in
                             SonnaRow(label: "Updated", value: Self.age(round.fetched))
                         }
+                        playersRow
                     }
                     .padding(.top, 22)
 
@@ -110,6 +121,7 @@ struct RoundLinkView: View {
                 step("1", "Sign in to Sonna Golf")
                 step("2", "Pick the round, live or already played")
                 step("3", "Film the holes, and the scores follow")
+                playersRow
             }
             .padding(.top, 22)
 
@@ -141,6 +153,15 @@ struct RoundLinkView: View {
                 }
                 .padding(.top, 14)
             }
+        }
+    }
+
+    @ViewBuilder private var playersRow: some View {
+        if let players {
+            Button(action: players) {
+                SonnaRow(label: "Players", value: playersSummary, opens: true)
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -219,6 +240,7 @@ struct RoundLinkView: View {
                 Button {
                     // The hole being filmed keeps its shots and their numbers.
                     if !(midHole && current) { details.pick(hole: card.number, from: round) }
+                    picked()
                     dismiss()
                 } label: {
                     row(card, in: round, current: current)
