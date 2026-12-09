@@ -10,6 +10,7 @@ struct RoundLinkView: View {
     /// True while shots are already filmed on the current hole.
     let midHole: Bool
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.webAuthenticationSession) private var web
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -82,6 +83,10 @@ struct RoundLinkView: View {
             }
             .buttonStyle(SonnaButtonStyle())
             .disabled(rounds.busy)
+            Button("Pick another round") { connect() }
+                .buttonStyle(SonnaButtonStyle(variant: .soft))
+                .padding(.top, 8)
+                .disabled(rounds.busy || midHole)
             Button("Unlink this round") {
                 // Initials that came from this round go with it; typed ones stay.
                 if details.overlay.initials == round.initials { details.overlay.initials = "" }
@@ -96,15 +101,15 @@ struct RoundLinkView: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Link your round").sonnaDisplay()
                 .padding(.top, 4)
-            Text("Playing a round in Sonna Golf? Link it, and the hole, par, length and your score are written on the video without typing them in.")
+            Text("Scoring in Sonna Golf? Connect, pick the round, and the hole, par, length and your score are written on the video without typing them in.")
                 .sonnaBody()
                 .padding(.top, 10)
 
             VStack(spacing: 0) {
                 Rectangle().fill(Sonna.line).frame(height: 1)
-                step("1", "Open your round in Sonna Golf")
-                step("2", "Choose Film with Sonna Tracer")
-                step("3", "The round opens here, linked")
+                step("1", "Sign in to Sonna Golf")
+                step("2", "Pick the round, live or already played")
+                step("3", "Film the holes, and the scores follow")
             }
             .padding(.top, 22)
 
@@ -119,17 +124,22 @@ struct RoundLinkView: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 52)
             } else {
-                Text("Have a link from Sonna Golf instead? Copy it, then paste it here.")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Sonna.inkMute)
-                    .padding(.bottom, 10)
-                PasteButton(payloadType: String.self) { pasted in
-                    Task { @MainActor in paste(pasted.first ?? "") }
+                Button("Connect to Sonna Golf") { connect() }
+                    .buttonStyle(SonnaButtonStyle(variant: .signal))
+                HStack(spacing: 10) {
+                    Text("Have a link from Sonna Golf instead?")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Sonna.inkMute)
+                    Spacer()
+                    PasteButton(payloadType: String.self) { pasted in
+                        Task { @MainActor in paste(pasted.first ?? "") }
+                    }
+                    .labelStyle(.titleAndIcon)
+                    .buttonBorderShape(.capsule)
+                    .tint(Sonna.paperSoft)
+                    .foregroundStyle(Sonna.ink)
                 }
-                .labelStyle(.titleAndIcon)
-                .buttonBorderShape(.capsule)
-                .tint(Sonna.ink)
-                .frame(maxWidth: .infinity)
+                .padding(.top, 14)
             }
         }
     }
@@ -143,6 +153,20 @@ struct RoundLinkView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Sonna.paperSoft, in: RoundedRectangle(cornerRadius: 12))
                 .padding(.top, 16)
+        }
+    }
+
+    /// Opens Sonna Golf's round picker, and links the round the player picks there.
+    private func connect() {
+        rounds.problem = nil
+        let before = rounds.round
+        Task {
+            switch await SonnaConnect.pick(with: web) {
+            case .picked(let pass):
+                if let round = await rounds.link(pass) { details.take(round, .linked, midHole: midHole, replacing: before) }
+            case .closed: break
+            case .failed: rounds.problem = SonnaConnect.problem
+            }
         }
     }
 

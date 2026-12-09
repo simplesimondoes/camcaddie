@@ -4,6 +4,13 @@ import UIKit
 /// The app's name, written in one place.
 enum Brand {
     static let name = "Sonna Tracer"
+    /// Sonna Golf's page for picking a round to link. A test build can point it elsewhere.
+    static let connect: URL = {
+        #if CONNECTLOCAL
+        if let other = UserDefaults.standard.string(forKey: "connectPage").flatMap(URL.init(string:)) { return other }
+        #endif
+        return URL(string: "https://app.sonnagolf.com/tracer/connect")!
+    }()
 }
 
 /// The Sonna Golf look, taken from the 2026 design tokens in the web app

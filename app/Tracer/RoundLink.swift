@@ -145,7 +145,7 @@ enum RoundProblem: Error, Equatable {
 
     var message: String {
         switch self {
-        case .refused("invalid_token"): "This link no longer works. Open your round in Sonna Golf and send it to the tracer again."
+        case .refused("invalid_token"): "This link no longer works. Connect to Sonna Golf again and pick the round."
         case .refused: "That round could not be found in Sonna Golf."
         case .offline: "No connection just now. The details you already have stay as they are."
         case .server: "Sonna Golf could not be reached just now. Try again in a moment."
