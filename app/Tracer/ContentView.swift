@@ -6,10 +6,11 @@ struct ContentView: View {
     @State private var model = TraceModel()
     @State private var details = ShotDetails()
     @State private var hole = HoleStore()
-    @State private var pick: PhotosPickerItem?
+    @State private var picks: [PhotosPickerItem] = []
     @State private var showFiles = false
     @State private var showCamera = false
     @State private var marking: MarkRequest?
+    @State private var drawing: DrawRequest?
     @State private var rounds = RoundStore()
     @State private var tab = AppTab.film
     @State private var choosing = false
@@ -62,6 +63,10 @@ struct ContentView: View {
             case .done(let analysis):
                 ResultView(analysis: analysis, details: details, hole: hole, note: model.lineNote, markMissed: $model.markMissed) {
                     marking = MarkRequest(clip: analysis.input, start: analysis.traced ? analysis.impactSeconds : model.mark)
+                } draw: {
+                    drawing = DrawRequest(clip: analysis.input, width: analysis.width, height: analysis.height,
+                                          start: analysis.traced ? analysis.impactSeconds : model.mark,
+                                          colour: details.colour(details.playing))
                 } again: {
                     model.reset()
                 }
@@ -69,9 +74,18 @@ struct ContentView: View {
             }
         }
         .tint(Sonna.ink)
-        .onChange(of: pick) { _, item in
-            guard let item else { return }
-            pick = nil
+        .onChange(of: picks) { _, items in
+            guard let item = items.first else { return }
+            picks = []
+            if items.count > 1 {
+                // A whole hole at once: each clip is traced and goes straight in, in the order picked.
+                model.traceAll(count: items.count) { index in
+                    try? await items[index].loadTransferable(type: PickedClip.self)?.url
+                } keep: { analysis in
+                    (try? await hole.keep(analysis, range: shotRange(analysis), details: details)) != nil
+                }
+                return
+            }
             model.loading()
             Task {
                 if let clip = try? await item.loadTransferable(type: PickedClip.self) {
@@ -80,6 +94,11 @@ struct ContentView: View {
                     model.phase = .failed("That clip could not be loaded from your library.")
                 }
             }
+        }
+        .alert("Clips added", isPresented: Binding(get: { model.batchSummary != nil && !isWorking }, set: { if !$0 { model.batchSummary = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.batchSummary ?? "")
         }
         .fullScreenCover(isPresented: $showCamera) {
             RecordView { url, camera in model.trace(url, camera: camera) }
@@ -90,6 +109,14 @@ struct ContentView: View {
                 model.retrace(near: time)
             } cancel: {
                 marking = nil
+            }
+        }
+        .fullScreenCover(item: $drawing) { request in
+            DrawLineView(request: request) { line in
+                drawing = nil
+                model.useDrawn(line)
+            } cancel: {
+                drawing = nil
             }
         }
         .onOpenURL { link in
@@ -115,6 +142,10 @@ struct ContentView: View {
                 model.phase = .failed("That file could not be opened.")
             }
         }
+    }
+
+    private var isWorking: Bool {
+        if case .working = model.phase { true } else { false }
     }
 
     /// Shows the link sheet and reads the round a pass stands for.
@@ -156,13 +187,16 @@ struct ContentView: View {
                 .overlay(alignment: .bottom) {
                     LinearGradient(stops: [
                         .init(color: Sonna.paper.opacity(0), location: 0),
+                        .init(color: Sonna.paper.opacity(0.12), location: 0.3),
+                        .init(color: Sonna.paper.opacity(0.45), location: 0.6),
+                        .init(color: Sonna.paper.opacity(0.82), location: 0.85),
                         .init(color: Sonna.paper, location: 1),
                     ], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 48)
+                    .frame(height: 170)
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
                 // Ends just under the clip's own shot card, where the buttons begin.
-                .padding(.bottom, 170)
+                .padding(.bottom, 234)
                 .ignoresSafeArea(edges: .top)
 
             VStack(alignment: .leading, spacing: 0) {
@@ -183,6 +217,11 @@ struct ContentView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(minHeight: 44)
                 }
+                PhotosPicker(selection: $picks, maxSelectionCount: 12, selectionBehavior: .ordered, matching: .videos, preferredItemEncoding: .current) {
+                    Label("Play a hole: add all its clips", systemImage: "square.stack.fill")
+                }
+                .buttonStyle(SonnaButtonStyle(variant: .signal))
+                .padding(.bottom, 8)
                 sources(record: "Record a shot")
             }
             .padding(.horizontal, 20)
@@ -198,7 +237,7 @@ struct ContentView: View {
             }
             .buttonStyle(SonnaButtonStyle())
             HStack(spacing: 8) {
-                PhotosPicker(selection: $pick, matching: .videos, preferredItemEncoding: .current) {
+                PhotosPicker(selection: $picks, maxSelectionCount: 12, selectionBehavior: .ordered, matching: .videos, preferredItemEncoding: .current) {
                     Text("From Photos")
                 }
                 .buttonStyle(SonnaButtonStyle(variant: .soft))
@@ -219,10 +258,16 @@ struct ContentView: View {
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(Sonna.ink)
                     .multilineTextAlignment(.center)
-                Text("This takes a few seconds for a short clip.").sonnaBody()
+                Text(model.batching ? "Each clip takes a few seconds. They go into the hole in the order you picked them." : "This takes a few seconds for a short clip.")
+                    .sonnaBody()
+                    .multilineTextAlignment(.center)
             }
             .padding(.horizontal, 4)
             Spacer()
+            if model.batching {
+                Button("Stop here") { model.stopBatch() }
+                    .buttonStyle(SonnaButtonStyle(variant: .soft))
+            }
             // A putt or a chip has no flight to find, and the player knows it: no need to wait.
             if model.canSkip {
                 Text("A putt or a chip? It goes in without a line, with the same hole, score and shot card.")

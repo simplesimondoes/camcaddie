@@ -131,6 +131,17 @@ final class HoleStore {
         save()
     }
 
+    /// Puts a line drawn by hand on a kept shot, and moves the cut to sit around it.
+    func redraw(_ shot: KeptShot, as analysis: TraceAnalysis, length: Double) {
+        guard let index = shots.firstIndex(where: { $0.id == shot.id }) else { return }
+        shots[index].analysis = analysis
+        let around = shotRange(analysis)
+        let from = min(around.lowerBound, max(0, length - 0.5))
+        shots[index].start = from
+        shots[index].end = max(from + 0.5, min(around.upperBound, length))
+        save()
+    }
+
     /// Changes which part of a kept shot goes into the video.
     func trim(_ shot: KeptShot, to range: ClosedRange<Double>) {
         guard let index = shots.firstIndex(where: { $0.id == shot.id }) else { return }

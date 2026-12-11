@@ -18,6 +18,7 @@ struct HoleView<Sources: View>: View {
     @State private var reeling = false
     @State private var trimming: KeptShot?
     @State private var describing: KeptShot?
+    @State private var redrawing: KeptShot?
 
     private var title: String {
         details.overlay.hole.map { "Hole \($0)" } ?? "This hole"
@@ -119,6 +120,20 @@ struct HoleView<Sources: View>: View {
                 hole.number(for: details.partner(player)?.id, moving: shot.id)
             }
         }
+        .fullScreenCover(item: $redrawing) { shot in
+            DrawLineView(request: DrawRequest(clip: shot.analysis.input, width: shot.analysis.width, height: shot.analysis.height,
+                                              start: shot.analysis.traced ? shot.analysis.impactSeconds : nil,
+                                              colour: details.colour(shot.player))) { line in
+                redrawing = nil
+                Task {
+                    guard let drawn = try? await drawnClip(input: shot.analysis.input, line: line) else { return }
+                    let length = (try? await AVURLAsset(url: shot.analysis.input).load(.duration).seconds) ?? drawn.lineEnd + 2
+                    hole.redraw(shot, as: drawn, length: length)
+                }
+            } cancel: {
+                redrawing = nil
+            }
+        }
         .sheet(item: $trimming) { shot in
             TrimShotView(shot: shot, colour: details.colour(shot.player)) { range, line in
                 hole.trim(shot, to: range)
@@ -143,6 +158,7 @@ struct HoleView<Sources: View>: View {
                             Text(caption(shot))
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(Sonna.inkMute)
+                                .lineLimit(2)
                         }
                         Spacer()
                     }
@@ -151,11 +167,19 @@ struct HoleView<Sources: View>: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Shot \(shot.shot) details")
                 .accessibilityHint("Choose the player, the club and the distance")
+                Button { redrawing = shot } label: {
+                    Image(systemName: "pencil.and.outline")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(shot.analysis.hasLine ? Sonna.inkMute : Sonna.ink)
+                        .frame(width: 40, height: 44)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Draw the line on shot \(shot.shot)")
                 Button { trimming = shot } label: {
                     Image(systemName: "scissors")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Sonna.inkMute)
-                        .frame(width: 44, height: 44)
+                        .frame(width: 40, height: 44)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Trim shot \(shot.shot)")
@@ -166,7 +190,7 @@ struct HoleView<Sources: View>: View {
                     Image(systemName: "trash")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Sonna.inkMute)
-                        .frame(width: 44, height: 44)
+                        .frame(width: 40, height: 44)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Remove shot \(shot.shot)")
@@ -183,8 +207,8 @@ struct HoleView<Sources: View>: View {
         if details.isGroup { parts.insert(details.label(shot.player) + (shot.club.isEmpty ? "" : ", shot \(shot.shot)"), at: 0) }
         if let far = shot.shotLength { parts.append("\(far) \(details.overlay.unit)") }
         if let pin = shot.toPin { parts.append("\(pin) \(details.overlay.unit) to pin") }
-        if shot.club.isEmpty, shot.shotLength == nil, shot.toPin == nil { parts.append("tap to add club and distance") }
-        if shot.analysis.hasLine, !shot.analysis.fullFlight { parts.append("line to last sighting") }
+        if shot.club.isEmpty, shot.shotLength == nil, shot.toPin == nil { parts.append("tap to add club") }
+        if shot.analysis.hasLine, !shot.analysis.fullFlight { parts.append("part line") }
         return parts.joined(separator: " \u{00B7} ")
     }
 }
@@ -524,7 +548,7 @@ struct TrimShotView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             if let replay {
-                TrimControl(replay: replay, window: replay.trimWindow(shot.analysis), strike: shot.analysis.traced ? shot.analysis.impactSeconds : nil)
+                TrimControl(replay: replay, window: replay.trimWindow(shot.analysis), strike: shot.analysis.traced && lineOn ? shot.analysis.impactSeconds : nil)
                     .padding(.top, 12)
                 if shot.analysis.traced {
                     LineToggle(isOn: $lineOn)

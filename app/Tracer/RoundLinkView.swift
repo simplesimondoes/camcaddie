@@ -47,7 +47,7 @@ struct RoundLinkView: View {
 
     private func linked(_ round: SonnaRound) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(round.event.isEmpty ? "Your round" : round.event).sonnaDisplay()
+            Text(!round.event.isEmpty ? round.event : !round.course.isEmpty ? round.course : "Your round").sonnaDisplay()
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
                 .padding(.top, 4)

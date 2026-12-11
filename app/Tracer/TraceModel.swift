@@ -39,6 +39,10 @@ final class TraceModel {
     /// True while a clip is being loaded or looked at for the first time, when the
     /// line can still be skipped: the player knows a putt when they have filmed one.
     private(set) var canSkip = false
+    /// True while several clips are going into the hole one after another.
+    private(set) var batching = false
+    /// What a finished batch added, said once on the hole screen.
+    var batchSummary: String?
     @ObservationIgnored private var camera: KnownCamera?
     /// The trace in hand. The engine works on one clip at a time, so the next waits for it.
     @ObservationIgnored private var job: Task<TraceAnalysis, Error>?
@@ -122,6 +126,57 @@ final class TraceModel {
         }
     }
 
+    /// Takes several clips for one hole: each is loaded, traced and handed to `keep`, in order.
+    /// A clip with no flight found goes in without a line, to be drawn by hand or left as a putt.
+    func traceAll(count: Int, clip: @escaping (Int) async -> URL?, keep: @escaping (TraceAnalysis) async -> Bool) {
+        run += 1
+        job?.cancel()
+        let mine = run
+        self.clip = nil
+        canSkip = false
+        batching = true
+        batchSummary = nil
+        phase = .working("Shot 1 of \(count): loading the clip")
+        Task {
+            var added = 0, lines = 0
+            for index in 0..<count {
+                guard mine == run else { return }
+                phase = .working("Shot \(index + 1) of \(count): loading the clip")
+                guard let url = await clip(index) else { continue }
+                guard mine == run else { try? FileManager.default.removeItem(at: url); return }
+                phase = .working("Shot \(index + 1) of \(count): finding the shot and following the ball")
+                let work = Task.detached(priority: .userInitiated) { try await analyzeClip(input: url, camera: nil, near: nil) }
+                var analysis = try? await work.value
+                if analysis == nil { analysis = try? await untracedClip(input: url) }
+                guard mine == run, let analysis else { try? FileManager.default.removeItem(at: url); if mine == run { continue } else { return } }
+                if await keep(analysis) {
+                    added += 1
+                    if analysis.hasLine { lines += 1 }
+                }
+            }
+            guard mine == run else { return }
+            batching = false
+            let clips = added == 1 ? "1 clip" : "\(added) clips"
+            if added == 0 {
+                batchSummary = "None of those clips could be opened."
+            } else if lines == added {
+                batchSummary = "\(clips) added, each with a line. Check each line, then tap a shot to add its club and distance."
+            } else {
+                let found = lines == 1 ? "1 has a line" : "\(lines) have a line"
+                batchSummary = "\(clips) added, \(found). For a full shot with no line, tap its pencil to draw one. Putts and chips are fine as they are."
+            }
+            phase = .idle
+        }
+    }
+
+    /// Stops a batch where it is. Clips already added stay in the hole.
+    func stopBatch() {
+        run += 1
+        job?.cancel()
+        batching = false
+        phase = .idle
+    }
+
     /// Called when a clip starts loading from the photo library, before there is a file to trace.
     func loading() {
         skipped = false
@@ -147,6 +202,30 @@ final class TraceModel {
     func retrace(near time: Double) {
         guard let clip else { return }
         trace(clip, camera: camera, near: time)
+    }
+
+    /// Puts a line drawn by hand on the clip, in place of whatever the trace found.
+    func useDrawn(_ line: DrawnLine) {
+        guard let clip else { return }
+        run += 1
+        job?.cancel()
+        canSkip = false
+        markMissed = false
+        mark = line.strike
+        phase = .working("Putting your line on the clip")
+        let mine = run
+        Task {
+            do {
+                let analysis = try await drawnClip(input: clip, line: line)
+                guard mine == run else { return }
+                lineNote = nil
+                shown = analysis
+                phase = .done(analysis)
+            } catch {
+                guard mine == run else { return }
+                phase = .failed("This clip could not be opened.")
+            }
+        }
     }
 
     /// Takes the clip as it is, with no line: a putt, a chip, or a shot the ball could not be
@@ -185,6 +264,7 @@ final class TraceModel {
         markMissed = false
         canSkip = false
         skipped = false
+        batching = false
         shown = nil
         phase = .idle
     }

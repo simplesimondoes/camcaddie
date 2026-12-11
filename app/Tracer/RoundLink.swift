@@ -3,11 +3,15 @@ import Foundation
 import Observation
 import Security
 
-/// What Sonna Golf hands over to link a round: the player's scoring token and, when
-/// it is known, which round. The token is the same one the Sonna Golf watch app uses.
+/// What Sonna Golf hands over to link a round: a token and, when it is known, which
+/// round. For an event round the token is the player's scoring token, the same one the
+/// Sonna Golf watch app uses. A Quick Play round has no such token, so Sonna Golf issues
+/// one that reads that round and nothing else.
 struct RoundPass: Codable, Equatable {
     var token: String
     var round: String?
+    /// True for a Quick Play round. Missing in a pass saved before those could be linked.
+    var quick: Bool?
 
     /// Reads a pass out of `sonnatracer://round?token=…&round=…`, or out of a Sonna Golf
     /// web link that carries the token. Anything else is not a pass.
@@ -28,6 +32,7 @@ struct RoundPass: Codable, Equatable {
             if let at = path.firstIndex(of: "rounds"), at + 1 < path.count { round = path[at + 1] }
         }
         self.round = round.flatMap { UUID(uuidString: $0) }?.uuidString.lowercased()
+        if items.first(where: { $0.name == "kind" })?.value == "quick" { quick = true }
     }
 
     /// Finds a pass in pasted text, which may be a link with words around it.
@@ -166,18 +171,19 @@ struct RoundClient {
 
     func round(for pass: RoundPass) async throws -> SonnaRound {
         // The first answer carries hole lengths and the course name. Until the server has it,
-        // the one the watch app uses gives everything else.
-        for call in ["get_tracer_round_state", "get_watch_round_state"] {
+        // the one the watch app uses gives everything else. A Quick Play round has one answer.
+        let quick = pass.quick == true
+        for call in quick ? ["get_tracer_quick_round_state"] : ["get_tracer_round_state", "get_watch_round_state"] {
             var request = URLRequest(url: Self.server.appendingPathComponent("rest/v1/rpc/\(call)"))
             request.httpMethod = "POST"
             request.timeoutInterval = 15
             request.setValue(Self.publicKey, forHTTPHeaderField: "apikey")
             request.setValue("Bearer \(Self.publicKey)", forHTTPHeaderField: "Authorization")
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONSerialization.data(withJSONObject: [
-                "p_scoring_token": pass.token,
-                "p_round_id": pass.round ?? NSNull(),
-            ] as [String: Any])
+            let body: [String: Any] = quick
+                ? ["p_tracer_token": pass.token]
+                : ["p_scoring_token": pass.token, "p_round_id": pass.round ?? NSNull()]
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
             let data: Data, response: URLResponse
             do {
                 (data, response) = try await send(request)

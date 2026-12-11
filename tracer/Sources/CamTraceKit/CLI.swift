@@ -551,6 +551,8 @@ public struct TraceAnalysis: Codable, Sendable {
     public var traced: Bool { flight != nil }
     /// Whether a line is drawn over this shot.
     public var hasLine: Bool { drawn != nil }
+    /// True when the line was drawn by hand rather than followed in the clip.
+    public var drawnByHand: Bool { flight?.model == "drawn" }
     /// The flight to draw, if a line is drawn at all.
     var drawn: Flight? { lineHidden == true ? nil : flight }
 

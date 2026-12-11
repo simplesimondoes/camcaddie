@@ -183,12 +183,15 @@ struct ResultView: View {
     @Binding var markMissed: Bool
     /// Opens the clip so the strike can be marked by hand.
     let mark: () -> Void
+    /// Opens the clip so the line can be drawn by hand.
+    let draw: () -> Void
     let again: () -> Void
     @State private var replay: ReplayPlayer?
     /// Off when the line is left off a traced shot.
     @State private var lineOn = true
     @State private var showTracer = false
     @State private var wantsMark = false
+    @State private var wantsDraw = false
     @State private var adding = false
     @State private var keepFailed = false
     @State private var exporting = false
@@ -234,7 +237,8 @@ struct ResultView: View {
             .padding(.top, 8)
 
             if let replay {
-                TrimControl(replay: replay, window: replay.trimWindow(analysis), strike: analysis.traced ? analysis.impactSeconds : nil)
+                // With the line left off there is no strike the trim has to keep.
+                TrimControl(replay: replay, window: replay.trimWindow(analysis), strike: analysis.traced && lineOn ? analysis.impactSeconds : nil)
                     .padding(.top, 10)
                     .disabled(exporting || adding)
             }
@@ -308,11 +312,13 @@ struct ResultView: View {
         .sheet(isPresented: $showTracer, onDismiss: {
             // The marking screen opens once this sheet has gone, not on top of it.
             if wantsMark { wantsMark = false; mark() }
-        }) { tracerDetails.presentationDetents([.height(analysis.traced ? 460 : 360)]) }
+            if wantsDraw { wantsDraw = false; draw() }
+        }) { tracerDetails.presentationDetents([.height(analysis.traced ? 490 : 380)]) }
         .alert("No ball found from that mark", isPresented: $markMissed) {
-            Button("OK", role: .cancel) {}
+            Button("Draw the line") { draw() }
+            Button("Not now", role: .cancel) {}
         } message: {
-            Text("Try the frame where the club meets the ball.")
+            Text("The ball could not be followed in this clip. You can draw the line yourself instead.")
         }
         .onChange(of: details.overlay.club) { before, club in
             // A putt has no flight worth a line. The switch is still there to put it back.
@@ -330,7 +336,8 @@ struct ResultView: View {
 
     private var lineSummary: String {
         if !analysis.traced { return note == nil ? "None" : "None found" }
-        return lineOn ? String(format: "Strike at %.1f s", analysis.impactSeconds) : "Off"
+        if !lineOn { return "Off" }
+        return analysis.drawnByHand ? "Drawn by hand" : String(format: "Strike at %.1f s", analysis.impactSeconds)
     }
 
     /// The line's switch, and how the tracer got on with this clip: useful when a line
@@ -342,9 +349,14 @@ struct ResultView: View {
                 .padding(.bottom, 12)
             if analysis.traced {
                 LineToggle(isOn: $lineOn)
-                SonnaRow(label: "Strike found at", value: String(format: "%.2f s", analysis.impactSeconds))
-                SonnaRow(label: "Line drawn", value: !lineOn ? "Left off" : analysis.fullFlight ? "Whole flight" : "Up to last sighting")
-                SonnaRow(label: "Ball followed", value: String(format: "%.1f s", analysis.trackedSeconds))
+                SonnaRow(label: analysis.drawnByHand ? "Strike marked at" : "Strike found at", value: String(format: "%.2f s", analysis.impactSeconds))
+                if analysis.drawnByHand {
+                    SonnaRow(label: "Line drawn", value: lineOn ? "By hand" : "Left off")
+                    SonnaRow(label: "In the air", value: String(format: "%.1f s", analysis.lineEnd - analysis.lineStart))
+                } else {
+                    SonnaRow(label: "Line drawn", value: !lineOn ? "Left off" : analysis.fullFlight ? "Whole flight" : "Up to last sighting")
+                    SonnaRow(label: "Ball followed", value: String(format: "%.1f s", analysis.trackedSeconds))
+                }
                 // Distance is only shown when the app recorded the clip and so knows the lens and tilt.
                 if analysis.cameraKnown, let carry = analysis.carryMetres {
                     SonnaRow(label: "Carry, estimated", value: String(format: "%.0f m", carry))
@@ -356,7 +368,7 @@ struct ResultView: View {
                     .padding(.top, 14)
             }
             Spacer()
-            Text(analysis.traced ? "Line starting at the wrong moment, or on the wrong shot?" : "Is there a shot in it that should have a line?").sonnaBody()
+            Text(analysis.traced ? "Line in the wrong place, or on the wrong shot?" : "Is there a shot in it that should have a line?").sonnaBody()
             Button {
                 wantsMark = true
                 showTracer = false
@@ -365,6 +377,14 @@ struct ResultView: View {
             }
             .buttonStyle(SonnaButtonStyle(variant: .soft))
             .padding(.top, 10)
+            Button {
+                wantsDraw = true
+                showTracer = false
+            } label: {
+                Label("Draw the line yourself", systemImage: "pencil.and.outline")
+            }
+            .buttonStyle(SonnaButtonStyle(variant: .soft))
+            .padding(.top, 8)
             .padding(.bottom, 12)
         }
         .padding(.horizontal, 20)

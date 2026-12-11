@@ -3,13 +3,13 @@ import SwiftUI
 import UIKit
 
 /// The traced shot that plays behind the start screen: a real export from the tracer,
-/// looping without sound. With Reduce Motion on it holds one frame instead.
+/// looping without sound. When the phone's Auto-Play Video Previews setting is off
+/// (turning on Reduce Motion usually switches it off too) it holds one frame with a
+/// play button, and a tap plays the clip through once.
 struct HeroClip: UIViewRepresentable {
-    @Environment(\.accessibilityReduceMotion) private var still
-
     func makeUIView(context: Context) -> HeroClipView { HeroClipView() }
 
-    func updateUIView(_ view: HeroClipView, context: Context) { view.still = still }
+    func updateUIView(_ view: HeroClipView, context: Context) {}
 
     static func dismantleUIView(_ view: HeroClipView, coordinator: ()) { view.stop() }
 }
@@ -21,30 +21,39 @@ final class HeroClipView: UIView {
     /// A moment with the whole line drawn, for when nothing should move.
     private static let stillAt = CMTime(seconds: 9, preferredTimescale: 600)
 
-    private let player = AVQueuePlayer()
-    private var looper: AVPlayerLooper?
+    private let player = AVPlayer()
     private let layerView = AVPlayerLayer()
     private var watching: [NSObjectProtocol] = []
-
-    var still = false {
-        didSet { if still != oldValue { settle() } }
-    }
+    private let playBadge = UIImageView(image: UIImage(systemName: "play.circle.fill",
+        withConfiguration: UIImage.SymbolConfiguration(pointSize: 64, weight: .regular)))
+    /// True while a tap is playing the clip through with autoplay off.
+    private var asked = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         clipsToBounds = true
-        isUserInteractionEnabled = false
         isAccessibilityElement = true
         accessibilityTraits = .image
+        playBadge.tintColor = UIColor.white.withAlphaComponent(0.92)
+        playBadge.layer.shadowColor = UIColor.black.cgColor
+        playBadge.layer.shadowOpacity = 0.35
+        playBadge.layer.shadowRadius = 12
+        playBadge.layer.shadowOffset = .zero
+        playBadge.isHidden = true
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
         accessibilityLabel = "A tee shot with the ball's flight drawn in lime, the hole and score across the top, and a card for the shot"
 
         layerView.player = player
         layerView.videoGravity = .resizeAspectFill
         layer.addSublayer(layerView)
+        addSubview(playBadge)
 
         if let clip = Bundle.main.url(forResource: "hero", withExtension: "mp4") {
-            looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: clip))
+            player.replaceCurrentItem(with: AVPlayerItem(url: clip))
         }
+        player.actionAtItemEnd = .none
+        // A file in the app has nothing to buffer, and waiting for it can leave the clip stuck.
+        player.automaticallyWaitsToMinimizeStalling = false
         // It has no sound track, and must never stop the music someone has on.
         player.isMuted = true
         player.allowsExternalPlayback = false
@@ -55,8 +64,25 @@ final class HeroClipView: UIView {
             centre.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.settle() }
             },
+            centre.addObserver(forName: UIAccessibility.videoAutoplayStatusDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.settle() }
+            },
+            // Round again from the top, for as long as the screen is up.
+            centre.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: player.currentItem, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.asked = false
+                    guard UIAccessibility.isVideoAutoplayEnabled else { self.settle(); return }
+                    self.player.seek(to: .zero)
+                    self.player.play()
+                }
+            },
         ]
-        settle()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { settle() } else { player.pause() }
     }
 
     @available(*, unavailable)
@@ -68,20 +94,39 @@ final class HeroClipView: UIView {
         CATransaction.setDisableActions(true)
         layerView.frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height, bounds.width * Self.shape))
         CATransaction.commit()
+        playBadge.sizeToFit()
+        playBadge.center = CGPoint(x: bounds.midX, y: bounds.height * 0.42)
     }
 
     private func settle() {
+        if asked { return }
+        let still = !UIAccessibility.isVideoAutoplayEnabled
+        playBadge.isHidden = !still
+        accessibilityTraits = still ? [.image, .button] : .image
+        accessibilityHint = still ? "Plays the clip" : nil
         if still {
             player.pause()
             player.seek(to: Self.stillAt, toleranceBefore: .zero, toleranceAfter: .zero)
         } else {
-            player.play()
+            player.playImmediately(atRate: 1)
         }
+    }
+
+    @objc private func tapped() {
+        guard !UIAccessibility.isVideoAutoplayEnabled, !asked else { return }
+        asked = true
+        playBadge.isHidden = true
+        player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+        player.playImmediately(atRate: 1)
+    }
+
+    override func accessibilityActivate() -> Bool {
+        tapped()
+        return true
     }
 
     func stop() {
         player.pause()
-        looper?.disableLooping()
         watching.forEach(NotificationCenter.default.removeObserver)
         watching = []
     }
