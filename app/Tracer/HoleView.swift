@@ -26,6 +26,11 @@ struct HoleView<Sources: View>: View {
     @State private var picked: PhotosPickerItem?
     @State private var swapping: UUID?
     @State private var swapFailed = false
+    /// A single shot being made into its own video, and that video once it is ready.
+    @State private var exporting: UUID?
+    @State private var exportProgress = 0.0
+    @State private var shotVideo: SharedClip?
+    @State private var shotFailed = false
 
     private var title: String {
         details.overlay.hole.map { "Hole \($0)" } ?? "This hole"
@@ -165,6 +170,8 @@ struct HoleView<Sources: View>: View {
         } message: {
             Text("The shot still has the clip it had before.")
         }
+        .sheet(item: $shotVideo) { clip in ActivityView(url: clip.url) }
+        .alert("That shot could not be made into a video", isPresented: $shotFailed) { Button("OK", role: .cancel) {} }
         .sheet(item: $trimming) { shot in
             TrimShotView(shot: shot, colour: details.colour(shot.player)) { range, line in
                 hole.trim(shot, to: range)
@@ -215,6 +222,12 @@ struct HoleView<Sources: View>: View {
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Trim shot \(shot.shot)")
                 Menu {
+                    Button {
+                        exportShot(shot)
+                    } label: {
+                        Label("Save or share this shot", systemImage: "square.and.arrow.up")
+                    }
+                    .disabled(exporting != nil)
                     if shot.analysis.traced {
                         Button {
                             hole.showLine(shot, !shot.analysis.hasLine)
@@ -251,10 +264,33 @@ struct HoleView<Sources: View>: View {
                         .frame(width: 40, height: 44)
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel("More for shot \(shot.shot): line on or off, replace the clip, remove")
+                .accessibilityLabel("More for shot \(shot.shot): save or share it, line on or off, replace the clip, remove")
             }
             .padding(.vertical, 8)
             Rectangle().fill(Sonna.line).frame(height: 1)
+        }
+    }
+
+    /// Makes one shot, with its line and cards, into a video of its own, then offers to save or share it.
+    private func exportShot(_ shot: KeptShot) {
+        let films = hole.filmShots(details: details)
+        guard exporting == nil, let index = hole.shots.firstIndex(where: { $0.id == shot.id }), films.indices.contains(index) else { return }
+        let film = films[index]
+        exporting = shot.id
+        exportProgress = 0
+        let url = TraceModel.exportURL("shot-\(shot.shot)")
+        Task {
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try await exportFilm([film], to: url) { done in
+                        Task { @MainActor in exportProgress = max(exportProgress, done) }
+                    }
+                }.value
+                shotVideo = SharedClip(url: url)
+            } catch {
+                shotFailed = true
+            }
+            exporting = nil
         }
     }
 
@@ -262,6 +298,7 @@ struct HoleView<Sources: View>: View {
         var parts = [String(format: "%.1f s", shot.seconds)]
         // Said early: a long caption is cut short at the end.
         if swapping == shot.id { return "Swapping the clip\u{2026}" }
+        if exporting == shot.id { return "Making the video \(Int(exportProgress * 100))%" }
         if !shot.analysis.hasLine { parts.append(shot.analysis.traced ? "line off" : "no line") }
         if details.isGroup { parts.insert(details.label(shot.player) + (shot.club.isEmpty ? "" : ", shot \(shot.shot)"), at: 0) }
         if let far = shot.shotLength { parts.append("\(far) \(details.overlay.unit)") }
