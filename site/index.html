@@ -25,7 +25,7 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "How does a golf shot tracer app work?", "acceptedAnswer": {"@type": "Answer", "text": "You film a shot from behind the player. Sonna Tracer listens for the strike, follows the ball through the frames after it, and draws its flight as a line on the video. Nothing is attached to the club or the ball."}}, {"@type": "Question", "name": "What is the best angle to film a golf shot for a tracer?", "acceptedAnswer": {"@type": "Answer", "text": "Directly behind the player, looking down the target line, with the ball in the frame at address and room above it for the flight. Keep the phone still until the ball lands, and leave the sound on."}}, {"@type": "Question", "name": "Do I have to type in the hole and the score for every video?", "acceptedAnswer": {"@type": "Answer", "text": "Not if you score the round in Sonna Golf. Link the round and the course, the hole, the par, the length and each player's score are filled in for you and kept up to date. Without Sonna Golf you type them in yourself."}}, {"@type": "Question", "name": "Do I need an editing app to put the scores on screen?", "acceptedAnswer": {"@type": "Answer", "text": "No. The hole banner, the scores, the shot card, the result card and the round scorecard are all made by Sonna Tracer itself, and they fit themselves to upright and wide video."}}, {"@type": "Question", "name": "When can I get it?", "acceptedAnswer": {"@type": "Answer", "text": "Sonna Tracer is in testing on iPhone now. Join the waitlist and you get one email the day it is ready."}}, {"@type": "Question", "name": "Which phones does it work on?", "acceptedAnswer": {"@type": "Answer", "text": "iPhone, on iOS 17 or later. There is no Android or Windows version yet."}}, {"@type": "Question", "name": "Is there a Mac app?", "acceptedAnswer": {"@type": "Answer", "text": "Not yet. A Mac app for full-length round videos, with scores and scorecards, is planned after the iPhone app."}}, {"@type": "Question", "name": "Do I need a tripod or a launch monitor?", "acceptedAnswer": {"@type": "Answer", "text": "No launch monitor. The phone has to stay still while the ball is in the air, so a tripod or a bag stand helps. Film from behind the player and leave the sound on."}}, {"@type": "Question", "name": "Can I use videos I already have?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Pick a clip from Photos or Files and it is traced the same way as one you record in the app."}}, {"@type": "Question", "name": "Does it work with 4K and slow motion video?", "acceptedAnswer": {"@type": "Answer", "text": "4K clips work. The finished video is made smaller than 4K, at a size that suits social feeds and uploads quickly. Slow motion clips have not been tested enough to promise yet."}}, {"@type": "Question", "name": "Can one video have several shots or several players?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. A hole video joins every shot you add, in order, and up to four players each get their own colour of line and their own score on screen."}}, {"@type": "Question", "name": "Does it trace putts?", "acceptedAnswer": {"@type": "Answer", "text": "The line is for shots where the ball flies, so putts and chips along the ground do not get one. They still go in the hole video: add the clip without a line and it carries the hole, the score and the shot card like every other shot."}}, {"@type": "Question", "name": "Does it measure how far I hit it?", "acceptedAnswer": {"@type": "Answer", "text": "No. The line shows the ball's flight. The club and the distance go on the card when you add them yourself."}}, {"@type": "Question", "name": "Are my videos uploaded anywhere?", "acceptedAnswer": {"@type": "Answer", "text": "No. The tracing and the finished video are made on your phone. If you link a Sonna Golf round, the scores are fetched and nothing else."}}, {"@type": "Question", "name": "What will it cost?", "acceptedAnswer": {"@type": "Answer", "text": "That is not decided yet. People on the waitlist hear first."}}]}</script>
 <!-- ld:end -->
 <link rel="preload" href="assets/fonts/InterTight-ExtraBold.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="preload" href="assets/hero-poster.webp" as="image">
+<link rel="preload" href="assets/hero-poster.webp?v=3" as="image">
 <style>
 @font-face { font-family: "Inter Tight"; font-weight: 500; font-display: swap; src: url("assets/fonts/InterTight-Medium.ttf") format("truetype"); }
 @font-face { font-family: "Inter Tight"; font-weight: 700; font-display: swap; src: url("assets/fonts/InterTight-Bold.ttf") format("truetype"); }
@@ -170,6 +170,10 @@ form.waitlist { margin-top: 28px; max-width: 480px; }
 .frame p { font-size: 15px; margin-top: 4px; }
 
 /* Short or long */
+.wides { display: grid; grid-template-columns: 1fr; gap: 24px; margin-top: 40px; }
+.wides figure { margin: 0; }
+.wides img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 18px; background: var(--forest); }
+.wides figcaption { font-size: 15px; color: var(--mute); margin-top: 10px; }
 .formats { display: grid; grid-template-columns: 1fr; gap: 0; margin-top: 48px; border-top: 1px solid var(--line); }
 .formats > div { padding: 28px 0; border-bottom: 1px solid var(--line); }
 .formats p { margin-top: 10px; max-width: 30em; }
@@ -232,6 +236,7 @@ footer a { text-underline-offset: 3px; }
   .frames { grid-auto-flow: row; grid-template-columns: repeat(4, 1fr); overflow: visible; padding: 0 24px; max-width: var(--wrap); margin-left: auto; margin-right: auto; }
   .pair { grid-template-columns: 1.1fr 0.9fr; }
   .formats { grid-template-columns: repeat(3, 1fr); gap: 40px; border-top: 0; }
+  .wides { grid-template-columns: 1fr 1fr; gap: 32px; }
   .formats > div { border-top: 1px solid var(--line); border-bottom: 0; padding: 28px 0 0; }
 }
 @media (min-width: 920px) {
@@ -296,8 +301,8 @@ footer a { text-underline-offset: 3px; }
 
       <div class="stage">
         <div class="phone">
-          <video id="hero-video" poster="assets/hero-poster.webp" muted loop playsinline preload="metadata" aria-label="A tee shot on a par 3 with the ball's flight drawn in lime, a card reading shot 1, 8 iron, 152 yards, and a closing card reading birdie.">
-            <source src="assets/hero.mp4" type="video/mp4">
+          <video id="hero-video" poster="assets/hero-poster.webp?v=3" muted loop playsinline preload="metadata" aria-label="A whole par 4 in one video: a drive of 263 yards and a 9 iron of 149 yards with their flights drawn in lime and a circle zooming in on each landing, two putts, and a closing card reading par.">
+            <source src="assets/hero.mp4?v=3" type="video/mp4">
           </video>
         </div>
         <p class="caption">A real clip, traced and finished in the app.</p>
@@ -323,7 +328,7 @@ footer a { text-underline-offset: 3px; }
           <p>The app finds the strike by its sound and follows the ball. If it picks the wrong moment, show it the strike and it goes again.</p>
         </div>
         <div class="step">
-          <div class="shot"><img src="assets/app-hole.webp" width="660" height="1435" loading="lazy" alt="The hole screen listing two filmed shots, with buttons to record the next shot or finish the hole."></div>
+          <div class="shot"><img src="assets/app-hole.webp?v=2" width="660" height="1435" loading="lazy" alt="The hole screen listing two filmed shots, with buttons to record the next shot or finish the hole."></div>
           <h3>Finish the hole</h3>
           <p>Add each shot, say how many it took, and you get one video of the hole with the result on the end. Share it or save it.</p>
         </div>
@@ -360,9 +365,14 @@ footer a { text-underline-offset: 3px; }
     </div>
     <div class="frames">
       <div class="frame">
-        <img src="assets/shot-card.webp" width="640" height="1138" loading="lazy" alt="A video frame with the hole, par and length across the top, a lime tracer line, and a card reading shot 1, 8 iron, 152 yards.">
-        <h3>A card for every shot</h3>
-        <p>Shot number, club and distance, when you want them.</p>
+        <img src="assets/shot-count.webp" width="720" height="1280" loading="lazy" alt="A drive in flight with the lime line rising, under the hole 17 banner, and a shot card reading driver, 155 yards and still counting.">
+        <h3>Yards that count up</h3>
+        <p>The shot card counts the distance up as the ball flies.</p>
+      </div>
+      <div class="frame">
+        <img src="assets/landing-zoom.webp" width="720" height="1280" loading="lazy" alt="A finished drive with a circle in the top corner zooming in on where the ball came down, and a card reading driver, 263 yards.">
+        <h3>Zoom on the landing</h3>
+        <p>A circle closes in on where the ball comes down.</p>
       </div>
       <div class="frame">
         <img src="assets/group.webp" width="810" height="1440" loading="lazy" alt="A video frame with three players' scores under the hole banner and a pink tracer line for the player hitting.">
@@ -370,14 +380,9 @@ footer a { text-underline-offset: 3px; }
         <p>Up to four of you, each with your own line and score.</p>
       </div>
       <div class="frame">
-        <img src="assets/end-card.webp" width="810" height="1440" loading="lazy" alt="The closing card of a hole video: hole 7, par 3, birdie, 2 shots, level par through 7.">
+        <img src="assets/result-par.webp" width="720" height="1280" loading="lazy" alt="The closing card of a hole video over the green: hole 17, par 4, par, 4 shots, plus 5 through 17.">
         <h3>The result to close the hole</h3>
         <p>Birdie, par or worse, and where the round stands.</p>
-      </div>
-      <div class="frame">
-        <img src="assets/scorecard.webp" width="810" height="1440" loading="lazy" alt="An 18 hole scorecard for three players with totals, which closes the round video.">
-        <h3>The card to close the round</h3>
-        <p>Join the holes into one video that ends on the full scorecard.</p>
       </div>
     </div>
   </section>
@@ -387,6 +392,16 @@ footer a { text-underline-offset: 3px; }
       <p class="label">Short or long</p>
       <h2>From one hole to the whole round.</h2>
       <p class="lede">Film upright for your phone feed or wide for YouTube. The line, the scores and the cards fit themselves to the shape of the clip.</p>
+      <div class="wides">
+        <figure>
+          <img src="assets/wide-group.webp" width="1040" height="780" loading="lazy" alt="A wide video of a second shot on hole 13, with a pink line for the player hitting and both players' scores under the hole banner.">
+          <figcaption>Wide, for YouTube: two players, each with their own line and score.</figcaption>
+        </figure>
+        <figure>
+          <img src="assets/wide-scorecard.webp" width="1200" height="900" loading="lazy" alt="The full 18 hole scorecard for two players, TT on 77 and AR on 87, closing a round video.">
+          <figcaption>The round video ends on the full scorecard.</figcaption>
+        </figure>
+      </div>
       <div class="formats">
         <div>
           <h3>Shorts, Reels and TikTok</h3>
