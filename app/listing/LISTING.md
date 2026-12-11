@@ -56,8 +56,8 @@ NO LAUNCH MONITOR
 Film from behind the player with the phone kept still, or pick clips you already have in Photos or Files. Everything is made on your phone. If you link a Sonna Golf round, the scores are fetched and nothing else is sent anywhere.
 
 FREE, WITH TRACER PRO FOR MORE
-Tracing shots and sharing hole videos is free, with the Sonna Tracer mark. You can make and watch a round video for free too. To save or share it, take Tracer Pro or a Round Pass:
-- Tracer Pro: every round video, all colour looks, and the mark off. Monthly, or yearly with 7 days free.
+Tracing shots and sharing hole videos is free, with the Sonna Tracer logo. You can make and watch a round video for free too. To save or share it, take Tracer Pro or a Round Pass:
+- Tracer Pro: every round video, all colour looks, and the logo off. Monthly, or yearly with 7 days free.
 - Round Pass: unlock one round video. One payment, no subscription.
 Subscriptions renew automatically unless cancelled at least 24 hours before the end of the period. Manage or cancel them in Settings.
 Terms: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/

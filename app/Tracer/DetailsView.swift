@@ -34,7 +34,7 @@ final class ShotDetails {
     /// Who hits the next shot: a partner's id, or nil for the phone's owner.
     var playing: UUID?
 
-    /// Whether the player wants the Sonna Tracer mark. Only Pro, or the round's pass,
+    /// Whether the player wants the Sonna Tracer logo. Only Pro, or the round's pass,
     /// lets it go: see `allow`.
     var showMark: Bool {
         didSet {
@@ -44,10 +44,10 @@ final class ShotDetails {
     }
     private static let markKey = "showMark"
 
-    /// True with Tracer Pro or this round's pass: the looks and the mark are the player's to change.
+    /// True with Tracer Pro or this round's pass: the looks and the logo are the player's to change.
     private(set) var allowed = false
 
-    /// Applies what the player has paid for to the next video: without it, the mark stays
+    /// Applies what the player has paid for to the next video: without it, the logo stays
     /// on and the colours stay natural.
     func allow(_ ok: Bool) {
         allowed = ok
@@ -181,7 +181,7 @@ struct DetailsView: View {
                             guard details.allowed else { selling = true; return }
                             details.showMark = on
                         })) {
-                        Text(details.allowed ? "Sonna Tracer mark" : "Sonna Tracer mark (Pro to turn off)")
+                        Text(details.allowed ? "Sonna Tracer logo" : "Sonna Tracer logo (Pro to turn off)")
                     }
                     .tint(Sonna.switchOn)
                 } header: {

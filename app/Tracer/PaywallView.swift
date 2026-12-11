@@ -7,7 +7,7 @@ struct PaywallView: View {
     enum Reason {
         /// Saving or sharing a round video.
         case roundVideo
-        /// A colour look, or turning off the mark.
+        /// A colour look, or turning off the logo.
         case look
         /// Opened from the Pro button, to buy or to check.
         case browse
@@ -48,7 +48,7 @@ struct PaywallView: View {
                     Text(headline).sonnaDisplay()
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 4)
-                    Text("Tracing your shots and sharing hole videos stays free, with the Sonna Tracer mark.")
+                    Text("Tracing your shots and sharing hole videos stays free, with the Sonna Tracer logo.")
                         .sonnaBody()
                         .padding(.top, 10)
 
@@ -56,7 +56,7 @@ struct PaywallView: View {
                         perk("film.stack", "Save and share whole-round videos, closing on the standings and the scorecard")
                         perk("photo", "Your own photo, or a shot from the round, behind the scorecard")
                         perk("camera.filters", "Vivid, Golden hour and Black and white looks")
-                        perk("seal", "Turn off the Sonna Tracer mark")
+                        perk("seal", "Turn off the Sonna Tracer logo")
                     }
                     .padding(.top, 22)
 

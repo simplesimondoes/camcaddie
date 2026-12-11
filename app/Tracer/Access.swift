@@ -6,8 +6,8 @@ import RevenueCat
 /// that opens up a single round. Purchases go through Apple, by way of RevenueCat; nobody
 /// signs in, so they belong to the Apple ID.
 ///
-/// Free: shots and hole videos, with the Sonna Tracer mark, and a round video to watch here.
-/// Pro, or the round's pass: saving the round video, the looks, and the mark turned off.
+/// Free: shots and hole videos, with the Sonna Tracer logo, and a round video to watch here.
+/// Pro, or the round's pass: saving the round video, the looks, and the logo turned off.
 @MainActor
 @Observable
 final class Access {

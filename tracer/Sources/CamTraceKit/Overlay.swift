@@ -122,6 +122,7 @@ public func tracerStrokes(colour: Int = 0) -> [(width: Double, red: Double, gree
 private let lime = (r: 0.733, g: 0.945, b: 0.196)
 private let forest = (r: 0.055, g: 0.180, b: 0.125)
 private let ink = (r: 0.039, g: 0.122, b: 0.086)
+private let paper = (r: 0.957, g: 0.945, b: 0.910)
 
 /// Inter Tight, the Sonna typeface, in the four weights the overlay uses. Loaded
 /// straight from the package, so nothing has to be installed or registered.
@@ -221,6 +222,29 @@ private struct Painter {
     func text(_ l: Line, x: CGFloat, midY: CGFloat, centred: Bool = false) {
         ctx.textPosition = CGPoint(x: centred ? x - l.width / 2 : x, y: height - midY - l.capHeight / 2)
         CTLineDraw(l.line, ctx)
+    }
+
+    /// The Sonna Tracer logo: the app icon, then SONNA in cream and TRACER in lime, the tile
+    /// `tile` high with its middle at `midY` from the top. Returns its width.
+    @discardableResult
+    func logo(x: CGFloat, midY: CGFloat, tile: CGFloat, centred: Bool = false) -> CGFloat {
+        let cap = tile * 0.42
+        let probe = Line("SONNA", size: 100, weight: 0.6, colour: paper)
+        let size = 100 * cap / probe.capHeight
+        let sonna = Line("SONNA", size: size, weight: 0.6, colour: paper, tracking: 0.01)
+        let tracer = Line("TRACER", size: size, weight: 0.6, colour: lime, tracking: 0.01)
+        let gap = tile * 0.24, space = size * 0.26
+        let w = tile + gap + sonna.width + space + tracer.width
+        let left = centred ? x - w / 2 : x
+        ctx.saveGState()
+        ctx.setShadow(offset: CGSize(width: 0, height: -tile * 0.03), blur: tile * 0.14, color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.45))
+        ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+        TracerMark.draw(in: ctx, x: left, top: height - (midY - tile / 2), size: tile)
+        text(sonna, x: left + tile + gap, midY: midY)
+        text(tracer, x: left + tile + gap + sonna.width + space, midY: midY)
+        ctx.endTransparencyLayer()
+        ctx.restoreGState()
+        return w
     }
 }
 
@@ -360,13 +384,10 @@ private func paint(_ o: ShotOverlay, into ctx: CGContext, width W: CGFloat, heig
         layout.bottom = CGRect(x: cardLeft, y: cardTop, width: cardW, height: cardH)
     }
     if !o.watermark.isEmpty {
-        let mark = Line(o.watermark.uppercased(), size: 31 * u, weight: 0.4, colour: white, tracking: 0.03)
-        ctx.saveGState()
-        ctx.setShadow(offset: CGSize(width: 0, height: -1.5 * u), blur: 7 * u, color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.45))
-        p.text(mark, x: cardLeft, midY: nameMid)
-        ctx.restoreGState()
+        let tile = 54 * u
+        let markW = p.logo(x: cardLeft, midY: nameMid, tile: tile)
         let pad = 16 * u
-        let area = CGRect(x: cardLeft - pad, y: nameMid - 30 * u, width: mark.width + 2 * pad, height: 60 * u)
+        let area = CGRect(x: cardLeft - pad, y: nameMid - tile / 2 - pad, width: markW + 2 * pad, height: tile + 2 * pad)
         layout.bottom = layout.bottom.map { $0.union(area) } ?? area
     }
     return layout
@@ -424,7 +445,7 @@ func paintEndCard(_ card: FilmEndCard, into ctx: CGContext, width W: CGFloat, he
         y += room
     }
     if !card.watermark.isEmpty {
-        p.text(Line(card.watermark.uppercased(), size: 31 * u, weight: 0.4, colour: white, tracking: 0.03), x: W / 2, midY: top + cardH + 64 * u, centred: true)
+        p.logo(x: W / 2, midY: top + cardH + 64 * u, tile: 54 * u, centred: true)
     }
 }
 
@@ -618,7 +639,7 @@ func paintStandings(_ card: RoundCard, into ctx: CGContext, width W: CGFloat, he
         }
     }
     if !card.watermark.isEmpty {
-        p.text(Line(card.watermark.uppercased(), size: 31 * u, weight: 0.4, colour: white, tracking: 0.03), x: W / 2, midY: H - 90 * u, centred: true)
+        p.logo(x: W / 2, midY: H - 90 * u, tile: 54 * u, centred: true)
     }
 }
 
@@ -732,7 +753,7 @@ func paintRoundCard(_ card: RoundCard, into ctx: CGContext, width W: CGFloat, he
         }
     }
     if !card.watermark.isEmpty {
-        p.text(Line(card.watermark.uppercased(), size: 31 * u, weight: 0.4, colour: white, tracking: 0.03), x: W / 2, midY: top + cardH + 62 * u, centred: true)
+        p.logo(x: W / 2, midY: top + cardH + 62 * u, tile: 54 * u, centred: true)
     }
 }
 
