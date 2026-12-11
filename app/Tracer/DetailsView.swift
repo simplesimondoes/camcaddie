@@ -133,7 +133,22 @@ struct DetailsView: View {
                         ForEach(ShotFacts.clubs, id: \.self) { Text($0).tag($0) }
                     }
                     NumberRow(label: "Shot length", value: $details.overlay.shotLength, range: 1...999)
+                    Toggle("Count the length up as the ball flies", isOn: Binding(
+                        get: { details.overlay.countUp ?? true },
+                        set: { details.overlay.countUp = $0 }))
+                        .tint(Sonna.switchOn)
                     NumberRow(label: "Distance to pin", value: $details.overlay.toPin, range: 1...999)
+                }
+                Section {
+                    Picker("Look", selection: Binding(
+                        get: { VideoLook(named: details.overlay.look) },
+                        set: { details.overlay.look = $0 == .natural ? nil : $0.rawValue })) {
+                        ForEach(VideoLook.allCases) { Text($0.title).tag($0) }
+                    }
+                } header: {
+                    Text("Colours")
+                } footer: {
+                    Text("Applied to the whole video when it is made. The preview stays natural.")
                 }
                 Section {
                     Button("Clear everything", role: .destructive) { details.clear() }

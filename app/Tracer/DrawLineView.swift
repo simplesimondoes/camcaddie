@@ -76,6 +76,28 @@ struct DrawLineView: View {
                     .tint(Sonna.ink)
                     .accessibilityLabel(step == .shape ? "Follow the ball along the line" : "Place in the clip")
                     .padding(.top, 4)
+                if step == .shape {
+                    HStack(spacing: 6) {
+                        nudge("arrow.left", "Move the top of the line left") { shift(-1, 0) }
+                        nudge("arrow.right", "Move the top of the line right") { shift(1, 0) }
+                        nudge("arrow.up", "Make the line higher") { shift(0, -1) }
+                        nudge("arrow.down", "Make the line lower") { shift(0, 1) }
+                        Spacer(minLength: 0)
+                        nudge("minus", "A tenth of a second less in the air") { air(-0.1, marker) }
+                        VStack(spacing: 1) {
+                            Text(String(format: "%.1f s", landing - strike))
+                                .font(.system(size: 15, weight: .bold)).monospacedDigit()
+                                .foregroundStyle(Sonna.ink)
+                            Text("in the air")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(Sonna.inkMute)
+                        }
+                        .fixedSize()
+                        .accessibilityElement(children: .combine)
+                        nudge("plus", "A tenth of a second more in the air") { air(0.1, marker) }
+                    }
+                    .padding(.top, 6)
+                }
                 if step != .shape {
                     HStack(spacing: 8) {
                         stepButton(back: true) { marker.step(-1) }
@@ -135,7 +157,7 @@ struct DrawLineView: View {
         switch step {
         case .ball: "Stop on the frame where the club meets the ball, then touch the ball. Drag anywhere to nudge the ring: the magnifier shows what is under it."
         case .landing: "Move on to where the ball comes down or goes out of sight, then touch that spot in the picture."
-        case .shape: "Drag up or down for the height, and sideways for the curve. Slide through the clip to check the line follows the ball."
+        case .shape: "Drag for the height and the curve, and use the arrows for small moves. Set how long the ball is in the air, then slide through the clip to check."
         }
     }
 
@@ -223,8 +245,10 @@ struct DrawLineView: View {
                                 // so the finger does not have to sit on top of the ball.
                                 if moved {
                                     grabbed = from
-                                    place(clamped(CGPoint(x: from.x + touch.translation.width / k,
-                                                          y: from.y + touch.translation.height / k)))
+                                    // The top of the line moves at half the finger's speed, for a finer hand.
+                                    let gear: CGFloat = step == .shape ? 0.5 : 1
+                                    place(clamped(CGPoint(x: from.x + touch.translation.width / k * gear,
+                                                          y: from.y + touch.translation.height / k * gear)))
                                 }
                             } else if current == nil {
                                 place(clamped(CGPoint(x: touch.location.x / k, y: touch.location.y / k)))
@@ -337,6 +361,34 @@ struct DrawLineView: View {
             step = .landing
             marker.scrub(to: landing)
         }
+    }
+
+    /// Moves the top of the line a small step: about a four hundredth of the picture's width.
+    private func shift(_ x: CGFloat, _ y: CGFloat) {
+        guard let from = line?.apex else { return }
+        let by = max(1, CGFloat(request.width) / 400)
+        apex = clamped(CGPoint(x: from.x + x * by, y: from.y + y * by))
+        shaped = true
+    }
+
+    /// Makes the flight longer or shorter, for a ball that cannot be seen coming down.
+    private func air(_ change: Double, _ marker: StrikeMarker) {
+        let longest = max(strike + 0.3, marker.duration)
+        let seconds = ((landing - strike + change) * 10).rounded() / 10
+        landing = min(longest, strike + max(0.3, seconds))
+        if marker.position > landing { marker.scrub(to: landing) }
+    }
+
+    private func nudge(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(Sonna.ink)
+                .frame(width: 44, height: 44)
+                .background(Sonna.paperSoft, in: Circle())
+        }
+        .buttonRepeatBehavior(.enabled)
+        .accessibilityLabel(label)
     }
 
     private func stepButton(back: Bool, action: @escaping () -> Void) -> some View {

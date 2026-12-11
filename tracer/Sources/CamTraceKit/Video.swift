@@ -38,6 +38,11 @@ final class VideoReader {
             throw Err("no video track in \(url.lastPathComponent)")
         }
         let comp = try await AVMutableVideoComposition.videoComposition(withPropertiesOf: asset)
+        // iPhone clips are HDR. Frames are worked on and shared in standard colour, so the
+        // decoder is asked to bring them there properly rather than hand over HDR numbers as they are.
+        comp.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
+        comp.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
+        comp.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
         var shrink = 1.0
         if let maxShortSide {
             let full = comp.renderSize
@@ -113,13 +118,21 @@ func fittedSize(width: Int, height: Int, shortSide: Int) -> (width: Int, height:
 /// How a shared video is compressed: HEVC where the device can, H.264 otherwise.
 func exportVideoSettings(width: Int, height: Int, fps: Double, for writer: AVAssetWriter) -> [String: Any] {
     let pixels = Double(width * height)
+    // Said out loud, so every player shows the colours the same way.
+    let colours: [String: Any] = [
+        AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+        AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+        AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
+    ]
     let hevc: [String: Any] = [
         AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: width, AVVideoHeightKey: height,
+        AVVideoColorPropertiesKey: colours,
         AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: Int(max(4_000_000, pixels * (fps > 40 ? 5 : 3.5)))],
     ]
     if writer.canApply(outputSettings: hevc, forMediaType: .video) { return hevc }
     return [
         AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
+        AVVideoColorPropertiesKey: colours,
         AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: Int(max(6_000_000, pixels * (fps > 40 ? 7.5 : 5.5)))],
     ]
 }

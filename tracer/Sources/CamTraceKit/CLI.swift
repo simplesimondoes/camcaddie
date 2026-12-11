@@ -546,6 +546,8 @@ public struct TraceAnalysis: Codable, Sendable {
     let flight: Flight?
     /// Set to leave the line off a traced shot. The trace is kept, so the line can be put back.
     public var lineHidden: Bool?
+    /// Set to show the landing spot enlarged in a circle as the ball comes down.
+    public var landingZoom: Bool?
 
     /// False for a clip the ball was never followed in: a putt, a chip, or a shot that could not be traced.
     public var traced: Bool { flight != nil }
@@ -563,10 +565,12 @@ public struct TraceAnalysis: Codable, Sendable {
                                  carryMetres: nil, apexMetres: nil, cameraKnown: false, lineStart: 0, lineEnd: length, flight: nil)
         }
         flight.t0 -= seconds
-        return TraceAnalysis(input: clip, width: width, height: height, impactSeconds: impactSeconds - seconds,
+        var copy = TraceAnalysis(input: clip, width: width, height: height, impactSeconds: impactSeconds - seconds,
                              trackedSeconds: trackedSeconds, fullFlight: fullFlight, carryMetres: carryMetres, apexMetres: apexMetres,
                              cameraKnown: cameraKnown, lineStart: lineStart - seconds, lineEnd: lineEnd - seconds, flight: flight,
                              lineHidden: lineHidden)
+        copy.landingZoom = landingZoom
+        return copy
     }
 
     /// The line as it stands at clip time `time`: empty before the strike, the whole flight after landing.
@@ -610,5 +614,6 @@ func traceAnalysis(_ a: Analysis, input: URL, cameraKnown: Bool) -> TraceAnalysi
 /// `colour` picks the line colour from `tracerColours`.
 public func exportClip(_ analysis: TraceAnalysis, to output: URL, range: ClosedRange<Double>? = nil, overlay: ShotOverlay? = nil, colour: Int = 0) async throws {
     try await render(input: analysis.input, output: output, flight: analysis.drawn, debugPoints: [], poster: nil,
-                     from: range?.lowerBound, length: range.map { $0.upperBound - $0.lowerBound }, overlay: overlay, colour: colour)
+                     from: range?.lowerBound, length: range.map { $0.upperBound - $0.lowerBound }, overlay: overlay, colour: colour,
+                     zoomLanding: analysis.landingZoom == true)
 }

@@ -1,5 +1,6 @@
 import AVFoundation
 import CamTraceKit
+import PhotosUI
 import SwiftUI
 
 /// The hole in progress: the shots kept so far, a way to film the next one, and
@@ -19,6 +20,12 @@ struct HoleView<Sources: View>: View {
     @State private var trimming: KeptShot?
     @State private var describing: KeptShot?
     @State private var redrawing: KeptShot?
+    /// The shot whose clip is being swapped for another from the library.
+    @State private var replacing: KeptShot?
+    @State private var picking = false
+    @State private var picked: PhotosPickerItem?
+    @State private var swapping: UUID?
+    @State private var swapFailed = false
 
     private var title: String {
         details.overlay.hole.map { "Hole \($0)" } ?? "This hole"
@@ -134,6 +141,30 @@ struct HoleView<Sources: View>: View {
                 redrawing = nil
             }
         }
+        .photosPicker(isPresented: $picking, selection: $picked, matching: .videos, preferredItemEncoding: .current)
+        .onChange(of: picked) { _, item in
+            guard let item, let shot = replacing else { return }
+            picked = nil
+            replacing = nil
+            swapping = shot.id
+            Task {
+                defer { swapping = nil }
+                guard let url = try? await item.loadTransferable(type: PickedClip.self)?.url else { swapFailed = true; return }
+                let work = Task.detached(priority: .userInitiated) { try await analyzeClip(input: url, camera: nil, near: nil) }
+                var analysis = try? await work.value
+                if analysis == nil { analysis = try? await untracedClip(input: url) }
+                guard let analysis, (try? hole.replace(shot, with: analysis)) != nil else {
+                    try? FileManager.default.removeItem(at: url)
+                    swapFailed = true
+                    return
+                }
+            }
+        }
+        .alert("That clip could not be used", isPresented: $swapFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("The shot still has the clip it had before.")
+        }
         .sheet(item: $trimming) { shot in
             TrimShotView(shot: shot, colour: details.colour(shot.player)) { range, line in
                 hole.trim(shot, to: range)
@@ -183,17 +214,44 @@ struct HoleView<Sources: View>: View {
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Trim shot \(shot.shot)")
-                Button {
-                    hole.remove(shot)
-                    details.overlay.shot = hole.nextShot(for: details.playing)
+                Menu {
+                    if shot.analysis.traced {
+                        Button {
+                            hole.showLine(shot, !shot.analysis.hasLine)
+                        } label: {
+                            Label(shot.analysis.hasLine ? "Turn the line off" : "Turn the line on",
+                                  systemImage: shot.analysis.hasLine ? "eye.slash" : "eye")
+                        }
+                    }
+                    if shot.analysis.hasLine {
+                        let zooming = shot.analysis.landingZoom == true
+                        Button {
+                            hole.zoomLanding(shot, !zooming)
+                        } label: {
+                            Label(zooming ? "Landing zoom off" : "Zoom on the landing",
+                                  systemImage: zooming ? "minus.magnifyingglass" : "plus.magnifyingglass")
+                        }
+                    }
+                    Button {
+                        replacing = shot
+                        picking = true
+                    } label: {
+                        Label("Replace the clip", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    Button(role: .destructive) {
+                        hole.remove(shot)
+                        details.overlay.shot = hole.nextShot(for: details.playing)
+                    } label: {
+                        Label("Remove the shot", systemImage: "trash")
+                    }
                 } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Sonna.inkMute)
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(Sonna.ink)
                         .frame(width: 40, height: 44)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Remove shot \(shot.shot)")
+                .accessibilityLabel("More for shot \(shot.shot): line on or off, replace the clip, remove")
             }
             .padding(.vertical, 8)
             Rectangle().fill(Sonna.line).frame(height: 1)
@@ -203,12 +261,14 @@ struct HoleView<Sources: View>: View {
     private func caption(_ shot: KeptShot) -> String {
         var parts = [String(format: "%.1f s", shot.seconds)]
         // Said early: a long caption is cut short at the end.
-        if !shot.analysis.hasLine { parts.append("no line") }
+        if swapping == shot.id { return "Swapping the clip\u{2026}" }
+        if !shot.analysis.hasLine { parts.append(shot.analysis.traced ? "line off" : "no line") }
         if details.isGroup { parts.insert(details.label(shot.player) + (shot.club.isEmpty ? "" : ", shot \(shot.shot)"), at: 0) }
         if let far = shot.shotLength { parts.append("\(far) \(details.overlay.unit)") }
         if let pin = shot.toPin { parts.append("\(pin) \(details.overlay.unit) to pin") }
         if shot.club.isEmpty, shot.shotLength == nil, shot.toPin == nil { parts.append("tap to add club") }
         if shot.analysis.hasLine, !shot.analysis.fullFlight { parts.append("part line") }
+        if shot.analysis.hasLine, shot.analysis.landingZoom == true { parts.append("landing zoom") }
         return parts.joined(separator: " \u{00B7} ")
     }
 }

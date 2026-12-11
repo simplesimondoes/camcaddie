@@ -8,10 +8,12 @@ import UniformTypeIdentifiers
 /// the ball is at that instant, so the tracer follows the real ball; the original
 /// audio is copied across untouched.
 func render(input: URL, output: URL, flight: Flight?, debugPoints: [TrackPoint], poster: URL?,
-            from: Double? = nil, length: Double? = nil, overlay: ShotOverlay? = nil, colour: Int = 0) async throws {
+            from: Double? = nil, length: Double? = nil, overlay: ShotOverlay? = nil, colour: Int = 0,
+            zoomLanding: Bool = false) async throws {
     let src = try await VideoReader.open(input, audioPassthrough: true, from: from, length: length, maxShortSide: exportShortSide)
     let W = src.width, H = src.height
-    let pieces = overlay.map { overlayPieces($0, width: W, height: H) } ?? []
+    let stamper = OverlayStamper(overlay, width: W, height: H, flight: flight)
+    let look = LookPainter(VideoLook(named: overlay?.look))
     try? FileManager.default.removeItem(at: output)
     let writer = try AVAssetWriter(outputURL: output, fileType: .mp4)
     let vIn = AVAssetWriterInput(mediaType: .video, outputSettings: exportVideoSettings(width: W, height: H, fps: src.fps, for: writer))
@@ -53,6 +55,7 @@ func render(input: URL, output: URL, flight: Flight?, debugPoints: [TrackPoint],
             let sBase = CVPixelBufferGetBaseAddress(fr.buffer)!, dBase = CVPixelBufferGetBaseAddress(dst)!
             for y in 0..<H { memcpy(dBase + y * dStride, sBase + y * sStride, min(sStride, dStride)) }
             CVPixelBufferUnlockBaseAddress(fr.buffer, .readOnly)
+            look?.paint(dBase, width: W, height: H, stride: dStride)
 
             let tau = fr.time - (flight?.t0 ?? 0)
             if let ctx = CGContext(data: dBase, width: W, height: H, bitsPerComponent: 8, bytesPerRow: dStride, space: space, bitmapInfo: info) {
@@ -68,7 +71,11 @@ func render(input: URL, output: URL, flight: Flight?, debugPoints: [TrackPoint],
                 }
                 // The hole bar and shot card sit on top of the line, drawn the right way up.
                 ctx.restoreGState()
-                for piece in pieces { ctx.draw(piece.image, in: piece.rect) }
+                if zoomLanding, let flight {
+                    let at = flight.pos(flight.landing)
+                    drawLandingZoom(flight, tau: tau, spot: CGPoint(x: at.x * shrink, y: at.y * shrink), width: W, height: H, into: ctx)
+                }
+                for piece in stamper.pieces(at: fr.time) { ctx.draw(piece.image, in: piece.rect) }
                 if !posterDone && tau >= posterTau, let img = ctx.makeImage(), let poster,
                    let dest = CGImageDestinationCreateWithURL(poster as CFURL, UTType.png.identifier as CFString, 1, nil) {
                     CGImageDestinationAddImage(dest, img, nil)

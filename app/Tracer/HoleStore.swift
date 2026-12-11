@@ -73,6 +73,8 @@ final class HoleStore {
         guard let index = shots.firstIndex(where: { $0.id == id }) else { return }
         shots[index].player = facts.player
         shots[index].shot = facts.shot ?? shots[index].shot
+        // A putt has no flight to draw: its line goes off when the putter is chosen, and can be put back.
+        if facts.club == "Putter", shots[index].club != "Putter", shots[index].analysis.traced { shots[index].analysis.lineHidden = true }
         shots[index].club = facts.club
         shots[index].toPin = facts.toPin
         shots[index].shotLength = facts.shotLength
@@ -138,14 +140,41 @@ final class HoleStore {
         save()
     }
 
+    /// Shows the landing spot enlarged in the video as the ball comes down, or stops showing it.
+    func zoomLanding(_ shot: KeptShot, _ on: Bool) {
+        guard let index = shots.firstIndex(where: { $0.id == shot.id }) else { return }
+        shots[index].analysis.landingZoom = on ? true : nil
+        save()
+    }
+
     /// Puts a line drawn by hand on a kept shot, and moves the cut to sit around it.
     func redraw(_ shot: KeptShot, as analysis: TraceAnalysis, length: Double) {
         guard let index = shots.firstIndex(where: { $0.id == shot.id }) else { return }
+        var analysis = analysis
+        analysis.landingZoom = shots[index].analysis.landingZoom
         shots[index].analysis = analysis
         let around = shotRange(analysis)
         let from = min(around.lowerBound, max(0, length - 0.5))
         shots[index].start = from
         shots[index].end = max(from + 0.5, min(around.upperBound, length))
+        save()
+    }
+
+    /// Swaps a kept shot's clip for another one. The shot keeps its place, number, club and distances.
+    func replace(_ shot: KeptShot, with analysis: TraceAnalysis) throws {
+        guard let index = shots.firstIndex(where: { $0.id == shot.id }) else { return }
+        let name = UUID().uuidString + "." + (analysis.input.pathExtension.isEmpty ? "mov" : analysis.input.pathExtension)
+        let clip = Self.folder.appendingPathComponent(name)
+        try FileManager.default.moveItem(at: analysis.input, to: clip)
+        try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(shots[index].file))
+        var kept = analysis
+        kept.input = clip
+        if shots[index].club == "Putter", kept.traced { kept.lineHidden = true }
+        let around = shotRange(kept)
+        shots[index].file = name
+        shots[index].analysis = kept
+        shots[index].start = around.lowerBound
+        shots[index].end = around.upperBound
         save()
     }
 

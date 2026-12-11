@@ -23,6 +23,13 @@ public struct ShotOverlay: Codable, Sendable, Equatable {
     /// How far the shot went, in `unit`.
     public var shotLength: Int?
     public var watermark = ""
+    /// Whether the shot length counts up from nothing while the line flies, as on television.
+    /// Missing means it does.
+    public var countUp: Bool?
+    /// The colour look of the video: a `VideoLook` name. Missing means natural.
+    public var look: String?
+    /// The length written on the card for the frame being drawn, while it is counting up.
+    var lengthShown: Int?
     /// Everyone in the group, in a fixed order, for a video with more than one player.
     /// Empty for a player on their own. `initials` and `scoreToPar` above stay those of
     /// whoever is hitting this shot.
@@ -47,6 +54,8 @@ public struct ShotOverlay: Codable, Sendable, Equatable {
         toPin = try c.decodeIfPresent(Int.self, forKey: .toPin)
         shotLength = try c.decodeIfPresent(Int.self, forKey: .shotLength)
         watermark = try c.decodeIfPresent(String.self, forKey: .watermark) ?? ""
+        countUp = try c.decodeIfPresent(Bool.self, forKey: .countUp)
+        look = try c.decodeIfPresent(String.self, forKey: .look)
         players = try c.decodeIfPresent([OverlayPlayer].self, forKey: .players) ?? []
         playing = try c.decodeIfPresent(UUID.self, forKey: .playing)
     }
@@ -325,17 +334,26 @@ private func paint(_ o: ShotOverlay, into ctx: CGContext, width W: CGFloat, heig
         var rows: [(Line, CGFloat)] = []   // line and the room it takes
         if let shot = o.shot { rows.append((Line("SHOT \(shot)", size: 31 * u, weight: 0.3, colour: white, tracking: 0.03), 48 * u)) }
         if !o.club.isEmpty { rows.append((Line(o.club, size: 60 * u, weight: 0.56, colour: white, tracking: -0.01, fit: W - 2 * cardLeft - 81 * u), 64 * u)) }
-        if let far = o.shotLength { rows.append((Line("\(far) \(o.unit)", size: 40 * u, weight: 0.23, colour: white), 52 * u)) }
+        // While the length counts up, the card stays as wide as it will be at the end.
+        var widest: CGFloat = 0
+        var blank: Int?
+        if let far = o.shotLength {
+            let full = Line("\(far) \(o.unit)", size: 40 * u, weight: 0.23, colour: white)
+            widest = full.width
+            // Below nothing means the ball has not been hit yet: the row is kept, empty.
+            if let shown = o.lengthShown, shown < 0 { blank = rows.count }
+            rows.append((o.lengthShown.map { $0 < 0 ? full : Line("\($0) \(o.unit)", size: 40 * u, weight: 0.23, colour: white) } ?? full, 52 * u))
+        }
         if let pin = o.toPin { rows.append((Line("\(pin) \(o.unit) to pin", size: 40 * u, weight: 0.23, colour: white), 52 * u)) }
         let stripe = 13 * u, padLeft = 28 * u, padRight = 44 * u, padY = 11 * u
-        let cardW = max(300 * u, stripe + padLeft + (rows.map { $0.0.width }.max() ?? 0) + padRight)
+        let cardW = max(300 * u, stripe + padLeft + max(widest, rows.map { $0.0.width }.max() ?? 0) + padRight)
         let cardH = rows.reduce(0) { $0 + $1.1 } + 2 * padY
         let cardTop = cardBottom - cardH
         p.box(CGRect(x: cardLeft, y: cardTop, width: cardW, height: cardH), forest, alpha: 0.94, radius: 9 * u)
         p.box(CGRect(x: cardLeft, y: cardTop, width: stripe, height: cardH), lime, radius: 9 * u, corners: (true, false, false, true))
         var y = cardTop + padY
-        for (line, room) in rows {
-            p.text(line, x: cardLeft + stripe + padLeft, midY: y + room / 2)
+        for (n, (line, room)) in rows.enumerated() {
+            if n != blank { p.text(line, x: cardLeft + stripe + padLeft, midY: y + room / 2) }
             y += room
         }
         layout.bottom = CGRect(x: cardLeft, y: cardTop, width: cardW, height: cardH)
@@ -587,5 +605,44 @@ func overlayPieces(_ overlay: ShotOverlay, width: Int, height: Int) -> [(image: 
         let cut = area.insetBy(dx: -24, dy: -24).integral.intersection(frame)
         guard !cut.isEmpty, let piece = full.cropping(to: cut) else { return nil }
         return (piece, CGRect(x: cut.minX, y: CGFloat(height) - cut.maxY, width: cut.width, height: cut.height))
+    }
+}
+
+/// The overlay for each frame of a shot. It is the same picture throughout, unless the shot
+/// length is counting up with the line: then the card is redrawn each time the number moves.
+final class OverlayStamper: @unchecked Sendable {
+    typealias Piece = (image: CGImage, rect: CGRect)
+    private let overlay: ShotOverlay
+    private let width: Int, height: Int
+    private let strike: Double, flight: Double
+    private let counting: Bool
+    private let still: [Piece]
+    private var shown = Int.min
+    private var last: [Piece] = []
+
+    /// `flight` is the line being drawn on the shot, if there is one.
+    init(_ overlay: ShotOverlay?, width: Int, height: Int, flight: Flight?) {
+        self.overlay = overlay ?? ShotOverlay()
+        self.width = width; self.height = height
+        strike = flight?.t0 ?? 0
+        self.flight = flight?.landing ?? 0
+        counting = overlay?.shotLength != nil && overlay?.countUp != false && flight != nil && self.flight > 0.2
+        still = overlay.map { overlayPieces($0, width: width, height: height) } ?? []
+    }
+
+    /// The pieces to draw on the frame at `time` in the clip.
+    func pieces(at time: Double) -> [Piece] {
+        guard counting, let far = overlay.shotLength else { return still }
+        let part = min(1, max(0, (time - strike) / flight))
+        // Nothing is written until the ball is hit.
+        let value = time < strike ? -1 : part >= 1 ? far : Int(Double(far) * part)
+        if value == far { return still }
+        if value != shown {
+            var o = overlay
+            o.lengthShown = value
+            last = overlayPieces(o, width: width, height: height)
+            shown = value
+        }
+        return last
     }
 }

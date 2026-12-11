@@ -133,6 +133,38 @@ func drawTracer(_ flight: Flight, tau: Double, scale: Double, colour: Int = 0, i
     }
 }
 
+/// The landing spot three times life size in a circle, in the upper corner away from it, from a
+/// second before the ball comes down. `spot` is in the frame's pixels from the top left, and the
+/// frame is copied as it stands, so the line is seen arriving too.
+func drawLandingZoom(_ flight: Flight, tau: Double, spot: CGPoint, width W: Int, height H: Int, into ctx: CGContext) {
+    let lead = min(1.0, flight.landing * 0.5)
+    let since = tau - (flight.landing - lead)
+    guard since > 0, let whole = ctx.makeImage() else { return }
+    let short = CGFloat(min(W, H))
+    let size = (short * 0.36).rounded(), side = (size / 3).rounded()
+    let from = CGRect(x: min(max(0, spot.x - side / 2), CGFloat(W) - side), y: min(max(0, spot.y - side / 2), CGFloat(H) - side),
+                      width: side, height: side).integral
+    guard let part = whole.cropping(to: from) else { return }
+    let margin = short * 0.06
+    let cx = spot.x > CGFloat(W) / 2 ? margin + size / 2 : CGFloat(W) - margin - size / 2
+    let top = CGFloat(H) * 0.17
+    let rect = CGRect(x: cx - size / 2, y: CGFloat(H) - top - size, width: size, height: size)
+    ctx.saveGState()
+    ctx.setAlpha(CGFloat(min(1, since / 0.3)))
+    ctx.saveGState()
+    ctx.addEllipse(in: rect); ctx.clip()
+    ctx.interpolationQuality = .high
+    ctx.draw(part, in: rect)
+    ctx.restoreGState()
+    ctx.setStrokeColor(red: 0, green: 0, blue: 0, alpha: 0.45)
+    ctx.setLineWidth(short * 0.012)
+    ctx.strokeEllipse(in: rect)
+    ctx.setStrokeColor(red: 1, green: 1, blue: 1, alpha: 1)
+    ctx.setLineWidth(short * 0.006)
+    ctx.strokeEllipse(in: rect)
+    ctx.restoreGState()
+}
+
 private func waitUntilReady(_ input: AVAssetWriterInput, _ writer: AVAssetWriter) async throws {
     while !input.isReadyForMoreMediaData {
         if writer.status == .failed || writer.status == .cancelled { throw writer.error ?? Err("film writer stopped") }
@@ -193,8 +225,9 @@ public func exportFilm(_ shots: [FilmShot], endCard: FilmEndCard? = nil, to outp
             var cleanStride = 0
             for (i, shot) in shots.enumerated() {
                 let src = try await VideoReader.open(shot.analysis.input, from: starts[i], length: lengths[i], maxShortSide: exportShortSide)
-                let pieces = shot.overlay.map { overlayPieces($0, width: W, height: H) } ?? []
                 let flight = shot.analysis.drawn, colour = shot.colour
+                let stamper = OverlayStamper(shot.overlay, width: W, height: H, flight: flight)
+                let look = LookPainter(VideoLook(named: shot.overlay?.look))
                 let sw = src.width, sh = src.height
                 let same = sw == W && sh == H
                 let k = min(Double(W) / Double(sw), Double(H) / Double(sh))
@@ -227,6 +260,8 @@ public func exportFilm(_ shots: [FilmShot], endCard: FilmEndCard? = nil, to outp
                                 ctx.draw(picture, in: CGRect(x: fit.minX, y: Double(H) - fit.maxY, width: fit.width, height: fit.height))
                             }
                         }
+                        // The look colours the picture only: the line and the cards go on after it.
+                        look?.paint(dBase, width: W, height: H, stride: dStride)
                         ctx.saveGState()
                         ctx.translateBy(x: 0, y: CGFloat(H)); ctx.scaleBy(x: 1, y: -1)
                         if !same { ctx.translateBy(x: fit.minX, y: fit.minY); ctx.scaleBy(x: k, y: k) }
@@ -237,7 +272,12 @@ public func exportFilm(_ shots: [FilmShot], endCard: FilmEndCard? = nil, to outp
                             if clean.count != dStride * H { clean = [UInt8](repeating: 0, count: dStride * H); cleanStride = dStride }
                             clean.withUnsafeMutableBytes { _ = memcpy($0.baseAddress!, dBase, dStride * H) }
                         }
-                        for piece in pieces { ctx.draw(piece.image, in: piece.rect) }
+                        if let flight, shot.analysis.landingZoom == true {
+                            let at = flight.pos(flight.landing), s = shrink * (same ? 1 : k)
+                            let spot = CGPoint(x: (same ? 0 : fit.minX) + at.x * s, y: (same ? 0 : fit.minY) + at.y * s)
+                            drawLandingZoom(flight, tau: fr.time - flight.t0, spot: spot, width: W, height: H, into: ctx)
+                        }
+                        for piece in stamper.pieces(at: fr.time) { ctx.draw(piece.image, in: piece.rect) }
                     }
                     CVPixelBufferUnlockBaseAddress(fr.buffer, .readOnly)
                     CVPixelBufferUnlockBaseAddress(dst, [])
