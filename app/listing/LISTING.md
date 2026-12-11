@@ -85,6 +85,10 @@ rendered by the engine at the phone screen's own shape (clips cropped first with
 Apple's frame is not in this repo and must never be: Apple's licence lets it be used in these
 images but not passed on. `compose.swift` reads it from `~/Developer/apple-design-resources/bezels`.
 
+## What's New (build 0.1 (3))
+
+The round video now ends on the standings and the full scorecard, over a shot from your round, your own photo or Sonna green. Tracer Pro and the Round Pass arrive: make and watch your round video for free, then unlock it to save and share. In TestFlight, purchases use Apple's sandbox and cost nothing.
+
 ## What's New (build 0.1 (2))
 
 New shot menu: turn the line off, replace the clip, zoom on the landing. The shot length counts up with the ball. Draw the line with the time in the air and fine arrows. Colours fixed for HDR clips, plus four looks.
