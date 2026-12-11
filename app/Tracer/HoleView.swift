@@ -588,7 +588,7 @@ struct LineToggle: View {
             Toggle(isOn: $isOn) {
                 Text("Tracer line").font(.system(size: 15, weight: .medium)).foregroundStyle(Sonna.inkMute)
             }
-            .tint(Sonna.ink)
+            .tint(Sonna.switchOn)
             .padding(.trailing, 2)
             .frame(minHeight: 52)
             Rectangle().fill(Sonna.line).frame(height: 1)

@@ -25,6 +25,8 @@ enum Sonna {
     static let inkMute = dynamic(light: 0x54635B, dark: 0xA5B5A1)
     static let signal = dynamic(light: 0xBBF132, dark: 0xD9FF3A)
     static let signalInk = Color(hex: 0x0A1F16)
+    /// A switch that is on: ink on white, lime on the dark canvas, where ink would hide the knob.
+    static let switchOn = dynamic(light: 0x0E1F1A, dark: 0x8FC31F)
 
     private static func dynamic(light: UInt32, dark: UInt32) -> Color {
         Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })

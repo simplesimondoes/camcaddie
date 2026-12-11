@@ -92,8 +92,11 @@ final class ReplayPlayer {
     }
 
     /// The stretch of the clip a trim bar covers: the shot, with room either side to widen it.
+    /// How far the trim handles can go: the whole clip once its length is known, so a cut
+    /// that landed in the wrong place can always be dragged back to the real shot.
     func trimWindow(_ analysis: TraceAnalysis) -> ClosedRange<Double> {
-        let end = duration ?? max(range.upperBound, analysis.lineEnd + 2)
+        if let duration, duration > 1 { return 0...duration }
+        let end = max(range.upperBound, analysis.lineEnd + 2)
         let from = max(0, min(analysis.impactSeconds - 10, range.lowerBound))
         return from...max(from + 1, min(end, max(analysis.lineEnd + 10, range.upperBound)))
     }

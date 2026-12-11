@@ -22,10 +22,17 @@ public struct DrawnLine: Sendable, Equatable {
     /// Where the line is, `part` of the way along it (0 at the ball, 1 where it comes down).
     public func point(_ part: Double) -> CGPoint {
         let s = CGFloat(min(1, max(0, part)))
-        // A curve through the apex at its midpoint.
-        let cx = 2 * apex.x - (start.x + end.x) / 2, cy = 2 * apex.y - (start.y + end.y) / 2
-        let a = (1 - s) * (1 - s), b = 2 * s * (1 - s), c = s * s
-        return CGPoint(x: a * start.x + b * cx + c * end.x, y: a * start.y + b * cy + c * end.y)
+        // A curve through the apex at its midpoint, with a rounded top: two handles at the
+        // height of the top, set apart sideways. A plain parabola between a ball and a landing
+        // spot that sit almost above each other, as they do from behind, comes to a sharp point.
+        let rise = max(1, min(start.y, end.y) - apex.y)
+        let top = (8 * apex.y - start.y - end.y) / 6
+        let middle = (8 * apex.x - start.x - end.x) / 6
+        let side: CGFloat = end.x >= start.x ? 1 : -1
+        let spread = side * max(abs(end.x - start.x) * 0.45, rise * 0.16)
+        let a = (1 - s) * (1 - s) * (1 - s), b = 3 * (1 - s) * (1 - s) * s, c = 3 * (1 - s) * s * s, d = s * s * s
+        return CGPoint(x: a * start.x + b * (middle - spread) + c * (middle + spread) + d * end.x,
+                       y: a * start.y + (b + c) * top + d * end.y)
     }
 
     /// The whole line, for showing it while it is being drawn.
@@ -42,7 +49,7 @@ public struct DrawnLine: Sendable, Equatable {
 
 /// How far along its line the ball is, `part` of the way through its flight. Seen from
 /// behind, the ball crosses the picture fastest off the club and slows as it gets smaller.
-func drawnProgress(_ part: Double) -> Double {
+public func drawnProgress(_ part: Double) -> Double {
     let u = min(1, max(0, part))
     return 0.3 * u + 0.7 * (1 - pow(1 - u, 2.4))
 }

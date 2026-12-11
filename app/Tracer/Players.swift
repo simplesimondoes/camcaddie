@@ -333,7 +333,7 @@ struct PlayersView: View {
                                 get: { !details.ownerOut },
                                 set: { details.leaveOut(!$0, on: hole) }))
                                 .labelsHidden()
-                                .tint(Sonna.ink)
+                                .tint(Sonna.switchOn)
                                 .disabled(ownerHasShots)
                                 .padding(.trailing, 2)
                         }

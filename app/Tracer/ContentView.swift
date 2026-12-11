@@ -82,7 +82,7 @@ struct ContentView: View {
                 model.traceAll(count: items.count) { index in
                     try? await items[index].loadTransferable(type: PickedClip.self)?.url
                 } keep: { analysis in
-                    (try? await hole.keep(analysis, range: shotRange(analysis), details: details)) != nil
+                    (try? await hole.keep(analysis, range: shotRange(analysis), details: details, whole: true)) != nil
                 }
                 return
             }

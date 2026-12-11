@@ -34,6 +34,9 @@ struct DrawLineView: View {
     @State private var shaped = false
     /// Where the dot was when the finger came down, while a drag is moving it.
     @State private var grabbed: CGPoint?
+    /// The frame on show as a picture, for the magnifier.
+    @State private var still: CGImage?
+    @State private var stills: AVAssetImageGenerator?
 
     private var line: DrawnLine? {
         guard let ball, let end, step != .ball else { return nil }
@@ -66,11 +69,14 @@ struct DrawLineView: View {
                 .padding(.top, 12)
 
             if let marker {
+                // With the line drawn, the clip can be run from the strike to the landing to see
+                // that the line sits over the ball all the way.
+                Slider(value: Binding(get: { marker.position }, set: { marker.scrub(to: $0) }),
+                       in: step == .shape ? strike...max(strike + 0.1, landing) : 0...max(0.1, marker.duration))
+                    .tint(Sonna.ink)
+                    .accessibilityLabel(step == .shape ? "Follow the ball along the line" : "Place in the clip")
+                    .padding(.top, 4)
                 if step != .shape {
-                    Slider(value: Binding(get: { marker.position }, set: { marker.scrub(to: $0) }), in: 0...max(0.1, marker.duration))
-                        .tint(Sonna.ink)
-                        .accessibilityLabel("Place in the clip")
-                        .padding(.top, 4)
                     HStack(spacing: 8) {
                         stepButton(back: true) { marker.step(-1) }
                         VStack(spacing: 1) {
@@ -106,13 +112,30 @@ struct DrawLineView: View {
             if marker == nil { marker = StrikeMarker(request: MarkRequest(clip: request.clip, start: request.start)) }
         }
         .onDisappear { marker?.stop() }
+        .task(id: marker.map { Int(($0.position * 240).rounded()) }) {
+            guard let marker, step != .shape else { return }
+            if stills == nil {
+                let maker = AVAssetImageGenerator(asset: AVURLAsset(url: request.clip))
+                maker.appliesPreferredTrackTransform = true
+                maker.requestedTimeToleranceBefore = .zero
+                maker.requestedTimeToleranceAfter = .zero
+                maker.maximumSize = CGSize(width: 2160, height: 2160)
+                stills = maker
+            }
+            // Wait for the slider to settle: a frame per step is plenty.
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled, let stills else { return }
+            if let made = try? await stills.image(at: CMTime(seconds: marker.position, preferredTimescale: 600)).image, !Task.isCancelled {
+                still = made
+            }
+        }
     }
 
     private var prompt: String {
         switch step {
-        case .ball: "Stop on the frame where the club meets the ball, then touch the ball in the picture. Drag to fine-tune the ring."
+        case .ball: "Stop on the frame where the club meets the ball, then touch the ball. Drag anywhere to nudge the ring: the magnifier shows what is under it."
         case .landing: "Move on to where the ball comes down or goes out of sight, then touch that spot in the picture."
-        case .shape: "Drag up or down for the height, and sideways for the curve."
+        case .shape: "Drag up or down for the height, and sideways for the curve. Slide through the clip to check the line follows the ball."
         }
     }
 
@@ -158,13 +181,30 @@ struct DrawLineView: View {
                     }
                     if let ball { dot(ball, k: k, active: step == .ball, in: &context) }
                     if let end, step != .ball { dot(end, k: k, active: step == .landing, in: &context) }
-                    if let line, step == .shape { dot(line.apex, k: k, active: true, in: &context) }
+                    if let line, step == .shape {
+                        dot(line.apex, k: k, active: true, in: &context)
+                        // Where the line says the ball is in the frame on show.
+                        if let marker, landing > strike {
+                            let at = line.point(drawnProgress((marker.position - strike) / (landing - strike)))
+                            let c = CGPoint(x: at.x * k, y: at.y * k)
+                            context.fill(Path(ellipseIn: CGRect(x: c.x - 5, y: c.y - 5, width: 10, height: 10)), with: .color(.white))
+                            context.stroke(Path(ellipseIn: CGRect(x: c.x - 5, y: c.y - 5, width: 10, height: 10)), with: .color(.black.opacity(0.6)), lineWidth: 1.5)
+                        }
+                    }
                 }
                 .allowsHitTesting(false)
+                if step != .shape, let current, let still {
+                    // Out of the finger's way: in the top corner away from the dot.
+                    let left = current.x * k > geo.size.width / 2
+                    magnifier(still, at: current)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: left ? .topLeading : .topTrailing)
+                        .padding(10)
+                        .allowsHitTesting(false)
+                }
                 if let hint {
                     Label(hint, systemImage: "hand.tap.fill")
                         .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(Sonna.ink)
+                        .foregroundStyle(Sonna.signalInk)
                         .padding(.horizontal, 14)
                         .frame(height: 40)
                         .background(Sonna.signal, in: Capsule())
@@ -201,6 +241,29 @@ struct DrawLineView: View {
             .accessibilityLabel("The clip. Touch it to place the dot for this step.")
         }
         .aspectRatio(CGFloat(max(1, request.width)) / CGFloat(max(1, request.height)), contentMode: .fit)
+    }
+
+    /// The frame four times life size around the dot, so the ball can be seen while a
+    /// finger is on the picture.
+    private func magnifier(_ image: CGImage, at point: CGPoint) -> some View {
+        let side: CGFloat = 132, zoom: CGFloat = 4
+        return Canvas { context, size in
+            // Clip pixels to magnifier points: the same fit as the picture, times the zoom.
+            let scale = size.width / CGFloat(max(1, request.width)) * zoom * (UIScreen.main.bounds.width - 40) / side
+            let w = CGFloat(request.width) * scale, h = CGFloat(request.height) * scale
+            context.draw(Image(decorative: image, scale: 1),
+                         in: CGRect(x: size.width / 2 - point.x * scale, y: size.height / 2 - point.y * scale, width: w, height: h))
+            let c = CGPoint(x: size.width / 2, y: size.height / 2), r: CGFloat = 16
+            let ring = Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
+            context.stroke(ring, with: .color(.black.opacity(0.55)), lineWidth: 3.5)
+            context.stroke(ring, with: .color(Sonna.signal), lineWidth: 2)
+            context.fill(Path(ellipseIn: CGRect(x: c.x - 1.5, y: c.y - 1.5, width: 3, height: 3)), with: .color(.white))
+        }
+        .frame(width: side, height: side)
+        .background(Sonna.ink)
+        .clipShape(Circle())
+        .overlay(Circle().stroke(.white, lineWidth: 3))
+        .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
     }
 
     /// A ring with a small centre, so what is under the dot can still be seen.
@@ -254,6 +317,8 @@ struct DrawLineView: View {
             landing = marker.position
             if !shaped { apex = nil }
             step = .shape
+            // Start a little way into the flight, where the ball is still easy to see.
+            marker.scrub(to: strike + min(0.6, (landing - strike) / 3))
         case .shape:
             guard let line else { return }
             marker.stop()

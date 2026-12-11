@@ -1,3 +1,4 @@
+import AVFoundation
 import CamTraceKit
 import Foundation
 import Observation
@@ -83,18 +84,24 @@ final class HoleStore {
         (shots.last { $0.player == player && $0.id != id }?.shot ?? 0) + 1
     }
 
-    /// Seconds kept either side of the shot, so the trim can still be widened a little later.
-    private static let margin = 2.0
+    /// Seconds kept either side of the shot when a long clip has to be cut down to be stored.
+    private static let margin = 15.0
+    /// A clip up to this long is kept whole, so its trim can be moved anywhere later.
+    private static let wholeUpTo = 60.0
 
-    /// Keeps the traced shot for the hole video and notes which shot it was. Only the
-    /// trimmed part of the clip is stored, with a little either side: a whole 4K clip
-    /// is hundreds of megabytes.
-    func keep(_ analysis: TraceAnalysis, range: ClosedRange<Double>, details: ShotDetails) async throws {
+    /// Keeps the shot for the hole video and notes which shot it was. The clip is stored whole
+    /// unless it is a long one, so the trim is only ever a choice of what to show and can be
+    /// changed from the hole. A long clip is cut down, with a wide margin either side.
+    func keep(_ analysis: TraceAnalysis, range: ClosedRange<Double>, details: ShotDetails, whole: Bool = false) async throws {
         let id = UUID().uuidString
         var name = id + ".mov"
         var kept = analysis
         var shown = range
         do {
+            // A clip added in a batch has not been looked at yet: if the strike found is the wrong
+            // one, the real shot is somewhere else in the clip, so all of it is kept.
+            let length = (try? await AVURLAsset(url: analysis.input).load(.duration).seconds) ?? 0
+            if whole || length <= Self.wholeUpTo { throw CancellationError() }
             // Never less than the automatic cut, so a trim made too tight can be undone from the hole.
             // A clip with no trace has no automatic cut: what was chosen is kept, with the margin.
             let usual = analysis.traced ? shotRange(analysis) : range
