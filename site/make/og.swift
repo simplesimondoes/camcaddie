@@ -29,5 +29,5 @@ func text(_ s: String, _ font: String, _ size: CGFloat, _ colour: NSColor, x: CG
 text("SONNA TRACER", "InterTight-ExtraBold", 26, hex(0xBBF132), x: 72, top: 452, kern: 2.6)
 text("Trace the shot.", "InterTight-ExtraBold", 96, hex(0xFAF7EF), x: 68, top: 312, kern: -3.6)
 text("Post the hole.", "InterTight-ExtraBold", 96, hex(0xBBF132), x: 68, top: 214, kern: -3.6)
-text("A shot tracer for your golf videos. Coming to iPhone.", "InterTight-Medium", 30, hex(0xD6E0D0), x: 72, top: 140)
+text("Golf shot tracer for iPhone. Free on the App Store.", "InterTight-Medium", 30, hex(0xD6E0D0), x: 72, top: 140)
 try! rep.representation(using: .jpeg, properties: [.compressionFactor: 0.88])!.write(to: URL(fileURLWithPath: out))
