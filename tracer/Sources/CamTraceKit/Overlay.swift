@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreText
 import Foundation
+import ImageIO
 
 /// What is written over a shared clip: the hole bar at the top, the shot card
 /// lower left, and the app's name. Every part is optional; whatever is left
@@ -437,7 +438,15 @@ public struct RoundCard: Codable, Sendable, Equatable {
     /// Four players at most.
     public var players: [Player] = []
     public var watermark = ""
+    /// How long the scorecard itself stays up.
     public var seconds = 4.0
+    /// A picture behind the card, as Sonna Golf's photo recap has: a file path to a
+    /// JPEG or PNG. Without one the card sits on the dark Sonna green.
+    public var background: String?
+    /// How long the standings show before the scorecard. Missing means 3 seconds; 0 leaves them out.
+    public var standingsSeconds: Double?
+
+    var standingsTime: Double { max(0, standingsSeconds ?? 3) }
 
     public struct Hole: Codable, Sendable, Equatable {
         public var number: Int
@@ -456,15 +465,171 @@ public struct RoundCard: Codable, Sendable, Equatable {
     public init() {}
 }
 
+/// Reads the card's background picture, if it has one that can be read.
+func loadBackdrop(_ card: RoundCard) -> CGImage? {
+    guard let path = card.background, !path.isEmpty,
+          let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) else { return nil }
+    // The picture the right way up, as a phone photo is stored on its side.
+    let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                    kCGImageSourceCreateThumbnailWithTransform: true,
+                                    kCGImageSourceThumbnailMaxPixelSize: 2400]
+    return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+}
+
+/// What goes behind the cards at the end of a round, filling the frame. A picture is
+/// cropped to fill and darkened top and bottom as Sonna Golf's photo recap is; without
+/// one, the dark Sonna green with a soft glow low on the right, as its store pictures have.
+func paintBackdrop(_ picture: CGImage?, into ctx: CGContext, width W: CGFloat, height H: CGFloat) {
+    let space = CGColorSpace(name: CGColorSpace.sRGB)!
+    func shade(_ c: (r: Double, g: Double, b: Double), _ a: Double) -> CGColor { CGColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: a) }
+    ctx.setFillColor(shade(ink, 1))
+    ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
+    if let picture {
+        let pw = CGFloat(picture.width), ph = CGFloat(picture.height)
+        let k = max(W / pw, H / ph)
+        ctx.interpolationQuality = .high
+        ctx.draw(picture, in: CGRect(x: (W - pw * k) / 2, y: (H - ph * k) / 2, width: pw * k, height: ph * k))
+        // Sonna Golf's photo card: 60% green at the top, lightest a third of the way down, 85% at the foot.
+        if let fade = CGGradient(colorsSpace: space, colors: [shade(ink, 0.6), shade(ink, 0.25), shade(ink, 0.35), shade(ink, 0.85)] as CFArray,
+                                 locations: [0, 0.3, 0.55, 1]) {
+            ctx.drawLinearGradient(fade, start: CGPoint(x: 0, y: H), end: .zero, options: [])
+        }
+    } else if let glow = CGGradient(colorsSpace: space, colors: [shade((0.086, 0.227, 0.133), 1), shade(ink, 1)] as CFArray, locations: [0, 1]) {
+        let reach = max(W, H) * 0.75
+        ctx.drawRadialGradient(glow, startCenter: CGPoint(x: W * 0.85, y: 0), startRadius: 0,
+                               endCenter: CGPoint(x: W * 0.85, y: 0), endRadius: reach, options: [.drawsAfterEndLocation])
+    }
+}
+
+/// Where each player finished: strokes, the score against par over the holes with a
+/// par, and how many holes they have played. Best first, as a leaderboard orders them.
+struct Standing {
+    var player: RoundCard.Player
+    var gross: Int
+    var toPar: Int?
+    var played: Int
+    var position = 1
+    var tied = false
+}
+
+func standings(_ card: RoundCard) -> [Standing] {
+    var rows = card.players.prefix(4).map { player -> Standing in
+        var gross = 0, toPar = 0, counted = false, played = 0
+        for hole in card.holes {
+            guard let taken = player.strokes[hole.number] else { continue }
+            gross += taken; played += 1
+            if let par = hole.par { toPar += taken - par; counted = true }
+        }
+        return Standing(player: player, gross: gross, toPar: counted ? toPar : nil, played: played)
+    }
+    // Against par when everyone has one, else on strokes. Nobody who has played nothing leads.
+    let byPar = rows.allSatisfy { $0.toPar != nil || $0.played == 0 }
+    func key(_ s: Standing) -> (Int, Int) { (s.played == 0 ? 1 : 0, byPar ? (s.toPar ?? 0) : s.gross) }
+    rows.sort { key($0) < key($1) }
+    for i in rows.indices {
+        if i > 0, key(rows[i]) == key(rows[i - 1]) { rows[i].position = rows[i - 1].position } else { rows[i].position = i + 1 }
+    }
+    for i in rows.indices { rows[i].tied = rows.filter { $0.position == rows[i].position }.count > 1 }
+    return rows
+}
+
+/// The standings that open the end of a round, before the full scorecard: a leaderboard
+/// as Sonna Golf shows one, or for a player on their own, their score large.
+func paintStandings(_ card: RoundCard, into ctx: CGContext, width W: CGFloat, height H: CGFloat, backdrop: CGImage? = nil) {
+    paintBackdrop(backdrop, into: ctx, width: W, height: H)
+    let u = min(W, H) / 1080
+    let p = Painter(ctx: ctx, height: H)
+    let white = (r: 1.0, g: 1.0, b: 1.0), mute = (r: 0.60, g: 0.71, b: 0.65), soft = (r: 0.82, g: 0.87, b: 0.84)
+    let rows = standings(card)
+    let solo = rows.count == 1
+    let colW = min(W - 128 * u, 1080 * u), left = (W - colW) / 2
+
+    // How tall everything is, so it can sit a little above the middle.
+    let headerH = 64 * u, rowH = 124 * u
+    let title = card.heading.isEmpty ? card.course : card.heading
+    let sub = [card.heading.isEmpty ? "" : card.course, card.holes.isEmpty ? "" : "\(card.holes.count) holes"].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
+    let head = 30 * u + 34 * u + 82 * u + (sub.isEmpty ? 0 : 24 * u + 36 * u)
+    let body = solo ? 40 * u + 300 * u + 40 * u + 48 * u : headerH + CGFloat(rows.count) * rowH
+    let gap = 70 * u
+    var y = max(96 * u, ((H - head - gap - body) * 0.44).rounded())
+
+    // "● ROUND COMPLETE", then the round's name and where it was played.
+    let eyebrow = Line("ROUND COMPLETE", size: 30 * u, weight: 0.4, colour: lime, tracking: 0.16)
+    let dotR = 8 * u
+    let eyebrowW = 2 * dotR + 16 * u + eyebrow.width
+    p.dot(x: W / 2 - eyebrowW / 2 + dotR, y: y + 15 * u, radius: dotR, (red: lime.r, green: lime.g, blue: lime.b))
+    p.text(eyebrow, x: W / 2 - eyebrowW / 2 + 2 * dotR + 16 * u, midY: y + 15 * u)
+    y += 30 * u + 34 * u
+    p.text(Line(title, size: 82 * u, weight: 0.56, colour: white, tracking: -0.02, fit: colW), x: W / 2, midY: y + 41 * u, centred: true)
+    y += 82 * u
+    if !sub.isEmpty {
+        y += 24 * u
+        p.text(Line(sub, size: 36 * u, weight: 0.23, colour: soft, fit: colW), x: W / 2, midY: y + 18 * u, centred: true)
+        y += 36 * u
+    }
+    y += gap
+
+    if solo, let me = rows.first {
+        // One player: the name, the strokes large, and the score against par.
+        p.text(Line(me.player.name.uppercased(), size: 34 * u, weight: 0.4, colour: soft, tracking: 0.1, fit: colW), x: W / 2, midY: y + 17 * u, centred: true)
+        y += 40 * u
+        p.text(Line(me.gross > 0 ? "\(me.gross)" : "\u{2013}", size: 300 * u, weight: 0.56, colour: white, tracking: -0.03), x: W / 2, midY: y + 150 * u, centred: true)
+        y += 300 * u + 40 * u
+        let line = [me.toPar.map { "\(scoreLabel($0)) VS PAR" }, me.played < card.holes.count ? "THRU \(me.played)" : nil].compactMap { $0 }.joined(separator: "  \u{00B7}  ")
+        p.text(Line(line, size: 48 * u, weight: 0.56, colour: lime, tracking: 0.04), x: W / 2, midY: y + 24 * u, centred: true)
+    } else {
+        // The leaderboard: POS, PLAYER, the score, THRU, as Sonna Golf's final standings.
+        let posW = 128 * u, thruW = 130 * u, scoreW = 170 * u, pad = 28 * u
+        let thruX = left + colW - pad - thruW / 2, scoreX = left + colW - pad - thruW - scoreW / 2
+        let nameX = left + pad + posW
+        let byPar = rows.allSatisfy { $0.toPar != nil || $0.played == 0 }
+        p.box(CGRect(x: left, y: y, width: colW, height: headerH), forest, radius: 18 * u, corners: (true, true, false, false))
+        let label = { (t: String) in Line(t, size: 22 * u, weight: 0.4, colour: mute, tracking: 0.1) }
+        p.text(label("POS"), x: left + pad + posW * 0.32, midY: y + headerH / 2, centred: true)
+        p.text(label("PLAYER"), x: nameX, midY: y + headerH / 2)
+        p.text(label(byPar ? "TO PAR" : "STROKES"), x: scoreX, midY: y + headerH / 2, centred: true)
+        p.text(label("THRU"), x: thruX, midY: y + headerH / 2, centred: true)
+        y += headerH
+        for (i, row) in rows.enumerated() {
+            let last = i == rows.count - 1, leads = row.position == 1
+            let frame = CGRect(x: left, y: y, width: colW, height: rowH)
+            p.box(frame, leads ? (r: 0.086, g: 0.227, b: 0.133) : ink, alpha: 0.9, radius: last ? 18 * u : 0, corners: (false, false, last, last))
+            if leads { p.box(CGRect(x: left, y: y, width: 8 * u, height: rowH), lime, radius: last ? 4 * u : 0, corners: (false, false, false, last)) }
+            if i > 0 { p.box(CGRect(x: left, y: y, width: colW, height: 1.5 * u), white, alpha: 0.10) }
+            let mid = y + rowH / 2
+            // "T1" for a tie, as Sonna Golf writes it: a small T before the number.
+            let number = Line("\(row.position)", size: 54 * u, weight: 0.56, colour: leads ? lime : white)
+            let t = Line(row.tied ? "T" : "", size: 26 * u, weight: 0.4, colour: soft)
+            let posStart = left + pad + posW * 0.32 - (t.width + number.width) / 2
+            p.text(t, x: posStart, midY: mid + 6 * u)
+            p.text(number, x: posStart + t.width + (row.tied ? 3 * u : 0), midY: mid)
+            let dot = 11 * u
+            p.dot(x: nameX + dot, y: mid - 18 * u, radius: dot, tracerColours[min(max(row.player.colour, 0), tracerColours.count - 1)])
+            let nameW = scoreX - scoreW / 2 - nameX - 2 * dot - 30 * u
+            p.text(Line(row.player.name, size: 44 * u, weight: 0.4, colour: white, fit: nameW), x: nameX + 2 * dot + 16 * u, midY: mid - 18 * u)
+            if row.played > 0 {
+                p.text(Line("\(row.gross) strokes", size: 28 * u, weight: 0.23, colour: soft), x: nameX + 2 * dot + 16 * u, midY: mid + 30 * u)
+            }
+            let score = row.played == 0 ? "\u{2013}" : byPar ? scoreLabel(row.toPar ?? 0) : "\(row.gross)"
+            p.text(Line(score, size: 56 * u, weight: 0.56, colour: white), x: scoreX, midY: mid, centred: true)
+            let thru = row.played >= card.holes.count && row.played > 0 ? "F" : "\(row.played)"
+            p.text(Line(thru, size: 40 * u, weight: 0.23, colour: soft), x: thruX, midY: mid, centred: true)
+            y += rowH
+        }
+    }
+    if !card.watermark.isEmpty {
+        p.text(Line(card.watermark.uppercased(), size: 31 * u, weight: 0.4, colour: white, tracking: 0.03), x: W / 2, midY: H - 90 * u, centred: true)
+    }
+}
+
 /// Fills the frame with the round's scorecard: the nines one above the other, par
 /// and each player's strokes under the hole numbers, and the totals along the bottom.
 /// `ctx` is a plain context over the frame, origin bottom left.
-func paintRoundCard(_ card: RoundCard, into ctx: CGContext, width W: CGFloat, height H: CGFloat) {
+func paintRoundCard(_ card: RoundCard, into ctx: CGContext, width W: CGFloat, height H: CGFloat, backdrop: CGImage? = nil) {
     let u = min(W, H) / 1080
     let p = Painter(ctx: ctx, height: H)
     let white = (r: 1.0, g: 1.0, b: 1.0), mute = (r: 0.60, g: 0.71, b: 0.65)
-    ctx.setFillColor(red: ink.r, green: ink.g, blue: ink.b, alpha: 1)
-    ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
+    paintBackdrop(backdrop, into: ctx, width: W, height: H)
 
     let players = Array(card.players.prefix(4))
     let nines = stride(from: 0, to: card.holes.count, by: 9).map { Array(card.holes[$0..<min($0 + 9, card.holes.count)]) }
@@ -571,10 +736,16 @@ func paintRoundCard(_ card: RoundCard, into ctx: CGContext, width W: CGFloat, he
     }
 }
 
-/// The round's scorecard as a picture, the size of a frame.
-public func roundCardImage(_ card: RoundCard, width: Int, height: Int) -> CGImage? {
+/// The round's scorecard as a picture, the size of a frame, or with `standings` the
+/// leaderboard that comes before it. Either sits on the card's background.
+public func roundCardImage(_ card: RoundCard, width: Int, height: Int, standings: Bool = false) -> CGImage? {
     guard width > 0, height > 0, let ctx = overlayContext(width: width, height: height) else { return nil }
-    paintRoundCard(card, into: ctx, width: CGFloat(width), height: CGFloat(height))
+    let backdrop = loadBackdrop(card)
+    if standings {
+        paintStandings(card, into: ctx, width: CGFloat(width), height: CGFloat(height), backdrop: backdrop)
+    } else {
+        paintRoundCard(card, into: ctx, width: CGFloat(width), height: CGFloat(height), backdrop: backdrop)
+    }
     return ctx.makeImage()
 }
 

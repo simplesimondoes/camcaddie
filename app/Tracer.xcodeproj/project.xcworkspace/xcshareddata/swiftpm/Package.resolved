@@ -1,0 +1,15 @@
+{
+  "originHash" : "b0d0b188d28f8c6a7bce15a1a62180b4bc7d94d649b9bed1ce7fe0d3f3cd345c",
+  "pins" : [
+    {
+      "identity" : "purchases-ios-spm",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/RevenueCat/purchases-ios-spm.git",
+      "state" : {
+        "revision" : "8e4e3828e261c1def7ba148412c1269d4ba14a0a",
+        "version" : "5.109.0"
+      }
+    }
+  ],
+  "version" : 3
+}

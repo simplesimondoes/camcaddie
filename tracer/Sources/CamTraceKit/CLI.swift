@@ -440,7 +440,7 @@ public func camtraceMain(_ arguments: [String]) async -> Int32 {
             // film.json: {"shots": [{"clip": path, "analysis": path, "from": s, "length": s, "overlay": {...}, "colour": 0...3}], "endCard": {...}}
             // A shot with no "analysis" goes in without a line (a putt, a chip); "noLine": true leaves the line off a traced one.
             struct Spec: Decodable {
-                struct Shot: Decodable { var clip: String; var analysis: String?; var noLine: Bool?; var from: Double?; var length: Double?; var overlay: ShotOverlay?; var colour: Int? }
+                struct Shot: Decodable { var clip: String; var analysis: String?; var noLine: Bool?; var zoom: Bool?; var from: Double?; var length: Double?; var overlay: ShotOverlay?; var colour: Int? }
                 var shots: [Shot]
                 var endCard: FilmEndCard?
             }
@@ -455,6 +455,7 @@ public func camtraceMain(_ arguments: [String]) async -> Int32 {
                     t = try await untracedClip(input: URL(fileURLWithPath: s.clip))
                 }
                 t.lineHidden = s.noLine
+                t.landingZoom = s.zoom
                 let whole = shotRange(t)
                 let start = s.from ?? whole.lowerBound
                 shots.append(FilmShot(analysis: t, range: start...(s.length.map { start + $0 } ?? whole.upperBound), overlay: s.overlay, colour: s.colour ?? 0))
@@ -466,10 +467,11 @@ public func camtraceMain(_ arguments: [String]) async -> Int32 {
             let card = try opt("--scorecard").map { try JSONDecoder().decode(RoundCard.self, from: Data(contentsOf: URL(fileURLWithPath: $0))) }
             try await joinFilms([target] + rest, scorecard: card, to: URL(fileURLWithPath: opt("--out") ?? "round.mp4"))
         case "scorecard":
-            // camtrace scorecard <card.json> --size 1080x1920 --out card.png
-            let card = try JSONDecoder().decode(RoundCard.self, from: Data(contentsOf: target))
+            // camtrace scorecard <card.json> --size 1080x1920 [--standings] [--background photo.jpg] --out card.png
+            var card = try JSONDecoder().decode(RoundCard.self, from: Data(contentsOf: target))
+            if let background = opt("--background") { card.background = background }
             let size = (opt("--size") ?? "1920x1080").split(separator: "x").compactMap { Int($0) }
-            guard size.count == 2, let image = roundCardImage(card, width: size[0], height: size[1]) else { usage() }
+            guard size.count == 2, let image = roundCardImage(card, width: size[0], height: size[1], standings: flag("--standings")) else { usage() }
             let out = URL(fileURLWithPath: opt("--out") ?? "card.png")
             guard let dest = CGImageDestinationCreateWithURL(out as CFURL, "public.png" as CFString, 1, nil) else { usage() }
             CGImageDestinationAddImage(dest, image, nil)

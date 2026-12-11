@@ -1,0 +1,90 @@
+# Sonna Tracer: App Store listing
+
+Character limits are App Store Connect's. Counts are checked by `python3 count.py` in this folder.
+
+## Name (30)
+
+Sonna Tracer
+
+## Subtitle (30)
+
+Golf shot tracer and scores
+
+## Promotional text (170)
+
+Trace a single shot, a whole hole or your full round. Score in Sonna Golf and the hole, par and every score go on the video for you.
+
+## Keywords (100)
+
+ball flight,swing,video,reels,shorts,tiktok,youtube,scorecard,vlog,highlights,yardage,round,editor
+
+## Description (4000)
+
+Trace the shot. Post the hole.
+
+Sonna Tracer draws the ball's flight onto your golf clips and writes the hole, the club and the score on top. Film a single shot for a Reel, play a hole for a Short, or keep every hole for one video of the round for YouTube.
+
+ONE SHOT, ONE HOLE OR THE WHOLE ROUND
+- A single shot: trace it, add the club and the distance, share it.
+- A hole: add each shot in order, say what it took, and get one video with the result on the end.
+- A round: every hole you finish is kept, and they join into one video that closes on the full scorecard.
+
+SCORES FILL THEMSELVES IN WITH SONNA GOLF
+Score your round in Sonna Golf and link it. There is nothing to type:
+- The course and the name of the round
+- The hole, its par and its length
+- Your score against par and how many holes you have played
+- The score of everyone in your group on the video
+- What each hole took, for the result card
+- The full scorecard to close the round video
+Not scoring with Sonna Golf? Type the details in yourself. It works on its own too.
+
+FOR SOCIAL OR LONG FORM
+Film upright for Reels, Shorts and TikTok, or wide for YouTube. The line, the scores and the cards fit themselves to the shape of the clip.
+
+BROADCAST TOUCHES
+- The shot length counts up as the ball flies.
+- Zoom in on the landing spot in a circle as the ball comes down.
+- A shot card with the shot number, club and distance.
+- Up to four players, each with their own line colour and score.
+- Colour looks for the whole video: Natural, Vivid, Golden hour, Black and white.
+
+THE LINE, YOUR WAY
+The app listens for the strike and follows the ball. When the ball cannot be followed, draw the line yourself: mark the strike and the landing, then set the height, the curve and the time in the air. Turn the line off for putts and chips, or for any shot you like.
+
+NO LAUNCH MONITOR
+Film from behind the player with the phone kept still, or pick clips you already have in Photos or Files. Everything is made on your phone. If you link a Sonna Golf round, the scores are fetched and nothing else is sent anywhere.
+
+FREE, WITH TRACER PRO FOR MORE
+Tracing shots and sharing hole videos is free, with the Sonna Tracer mark. You can make and watch a round video for free too. To save or share it, take Tracer Pro or a Round Pass:
+- Tracer Pro: every round video, all colour looks, and the mark off. Monthly, or yearly with 7 days free.
+- Round Pass: unlock one round video. One payment, no subscription.
+Subscriptions renew automatically unless cancelled at least 24 hours before the end of the period. Manage or cancel them in Settings.
+Terms: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+Privacy: https://sonnatracer.com/privacy
+
+## Screenshots (6.9 inch, 1320 x 2868)
+
+In `screenshots/`, in this order. Styled like the Sonna Golf store set: dark and cream slides in
+turn, a dotted label, the second line in Instrument Serif italic, Apple's iPhone frame, 9:41.
+
+| # | Label | Headline | Shows |
+|---|---|---|---|
+| 1 | Golf shot tracer | Trace the shot. *Post the hole.* | Traced drive with banner and card |
+| 2 | Shot · Hole · Round | One shot, one hole *or the whole round.* | The hole list |
+| 3 | With Sonna Golf scoring | Your scores, *already on screen.* | A linked Sonna Golf round |
+| 4 | Social or long form | Upright for Reels. *Wide for YouTube.* | A wide video and an upright one |
+| 5 | Like on TV | Yards count up. *Landings zoom in.* | Counting yardage and the landing circle |
+| 6 | Draw it yourself | Lost the ball? *Draw the line.* | Draw step 3 |
+| 7 | Round complete | Finish on *the full scorecard.* | The round scorecard |
+
+Every frame and screen is real app output with made-up names and scores. The video frames were
+rendered by the engine at the phone screen's own shape (clips cropped first with `crop.swift` /
+`cropv.swift`), so they fill the screen with the banner and cards laid out for it.
+
+Apple's frame is not in this repo and must never be: Apple's licence lets it be used in these
+images but not passed on. `compose.swift` reads it from `~/Developer/apple-design-resources/bezels`.
+
+## What's New (build 0.1 (2))
+
+New shot menu: turn the line off, replace the clip, zoom on the landing. The shot length counts up with the ball. Draw the line with the time in the air and fine arrows. Colours fixed for HDR clips, plus four looks.

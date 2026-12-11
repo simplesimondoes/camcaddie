@@ -537,15 +537,17 @@ struct FinishHoleView: View {
         progress = 0
         let shots = hole.filmShots(details: details), card = card
         let url = TraceModel.exportURL("hole-video")
+        // A picture of each shot, offered later as the background of the round's scorecard.
+        let stills = FileManager.default.temporaryDirectory.appendingPathComponent("stills-\(UUID().uuidString)", isDirectory: true)
         Task {
             do {
                 try await Task.detached(priority: .userInitiated) {
-                    try await exportFilm(shots, endCard: card, to: url) { done in
+                    try await exportFilm(shots, endCard: card, to: url, stills: stills) { done in
                         Task { @MainActor in if progress != nil { progress = max(progress ?? 0, done) } }
                     }
                 }.value
                 // Kept before it is shown, so the round video has it even if this one is never shared.
-                kept = await reel.keep(url, hole: details.overlay.hole, replacing: kept) ?? kept
+                kept = await reel.keep(url, hole: details.overlay.hole, replacing: kept, stills: stills) ?? kept
                 made = url
                 shared = SharedClip(url: url)
             } catch {

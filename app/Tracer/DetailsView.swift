@@ -34,6 +34,28 @@ final class ShotDetails {
     /// Who hits the next shot: a partner's id, or nil for the phone's owner.
     var playing: UUID?
 
+    /// Whether the player wants the Sonna Tracer mark. Only Pro, or the round's pass,
+    /// lets it go: see `allow`.
+    var showMark: Bool {
+        didSet {
+            UserDefaults.standard.set(showMark, forKey: Self.markKey)
+            allow(allowed)
+        }
+    }
+    private static let markKey = "showMark"
+
+    /// True with Tracer Pro or this round's pass: the looks and the mark are the player's to change.
+    private(set) var allowed = false
+
+    /// Applies what the player has paid for to the next video: without it, the mark stays
+    /// on and the colours stay natural.
+    func allow(_ ok: Bool) {
+        allowed = ok
+        let mark = !ok || showMark ? Brand.name : ""
+        if overlay.watermark != mark { overlay.watermark = mark }
+        if !ok, overlay.look != nil { overlay.look = nil }
+    }
+
     init() {
         var saved = ShotOverlay()
         if let text = UserDefaults.standard.string(forKey: Self.key), let data = text.data(using: .utf8),
@@ -46,6 +68,7 @@ final class ShotDetails {
         overlay = saved
         partners = UserDefaults.standard.data(forKey: Self.partnersKey).flatMap { try? JSONDecoder().decode([Partner].self, from: $0) } ?? []
         sitsOut = UserDefaults.standard.bool(forKey: Self.outKey)
+        showMark = UserDefaults.standard.object(forKey: Self.markKey) as? Bool ?? true
         playing = lead
     }
 
@@ -64,6 +87,7 @@ final class ShotDetails {
         empty.unit = overlay.unit
         empty.watermark = Brand.name
         overlay = empty
+        allow(allowed)
     }
 }
 
@@ -72,6 +96,7 @@ struct DetailsView: View {
     /// The round linked from Sonna Golf, which knows the par and length of each hole.
     var round: SonnaRound?
     @Environment(\.dismiss) private var dismiss
+    @State private var selling = false
 
     var body: some View {
         NavigationStack {
@@ -142,13 +167,27 @@ struct DetailsView: View {
                 Section {
                     Picker("Look", selection: Binding(
                         get: { VideoLook(named: details.overlay.look) },
-                        set: { details.overlay.look = $0 == .natural ? nil : $0.rawValue })) {
-                        ForEach(VideoLook.allCases) { Text($0.title).tag($0) }
+                        set: { look in
+                            guard look == .natural || details.allowed else { selling = true; return }
+                            details.overlay.look = look == .natural ? nil : look.rawValue
+                        })) {
+                        ForEach(VideoLook.allCases) { look in
+                            Text(look == .natural || details.allowed ? look.title : "\(look.title) (Pro)").tag(look)
+                        }
                     }
+                    Toggle(isOn: Binding(
+                        get: { !details.allowed || details.showMark },
+                        set: { on in
+                            guard details.allowed else { selling = true; return }
+                            details.showMark = on
+                        })) {
+                        Text(details.allowed ? "Sonna Tracer mark" : "Sonna Tracer mark (Pro to turn off)")
+                    }
+                    .tint(Sonna.switchOn)
                 } header: {
-                    Text("Colours")
+                    Text("Look")
                 } footer: {
-                    Text("Applied to the whole video when it is made. The preview stays natural.")
+                    Text("Colours apply to the whole video when it is made. The preview stays natural.")
                 }
                 Section {
                     Button("Clear everything", role: .destructive) { details.clear() }
@@ -160,6 +199,7 @@ struct DetailsView: View {
             .tint(Sonna.ink)
             .navigationTitle("Video details")
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $selling) { PaywallView(reason: .look) }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.bold) }
             }

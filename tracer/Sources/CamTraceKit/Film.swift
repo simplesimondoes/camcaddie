@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreGraphics
 import CoreVideo
+import ImageIO
 
 /// One shot in a hole film: the clip, traced or not, the part of it to show, and what is written over it.
 public struct FilmShot: Sendable {
@@ -175,7 +176,10 @@ private func waitUntilReady(_ input: AVAssetWriterInput, _ writer: AVAssetWriter
 /// Joins the shots into one video, each with its tracer and overlay, the sound of
 /// each kept, and the end card held over the last frame. The film takes the size
 /// of the first shot; a shot of another shape is fitted inside it.
-public func exportFilm(_ shots: [FilmShot], endCard: FilmEndCard? = nil, to output: URL,
+/// `stills` is a folder to leave one picture of each shot in, `shot-1.jpg` and on: the
+/// frame just after the ball lands, with its line but none of the cards, for use behind
+/// the scorecard at the end of a round.
+public func exportFilm(_ shots: [FilmShot], endCard: FilmEndCard? = nil, to output: URL, stills: URL? = nil,
                        progress: (@Sendable (Double) -> Void)? = nil) async throws {
     guard let first = shots.first else { throw Err("a film needs at least one shot") }
     let (W, H) = fittedSize(width: first.analysis.width, height: first.analysis.height, shortSide: exportShortSide)
@@ -236,6 +240,10 @@ public func exportFilm(_ shots: [FilmShot], endCard: FilmEndCard? = nil, to outp
                 let shrink = src.shrink
                 let lineScale = Double(min(sw, sh)) / 1080 / shrink
                 let keepClean = endCard != nil && i == shots.count - 1
+                // The still: just after the landing for a traced shot, a third of the way in for any other.
+                let clipEnd = starts[i] + lengths[i]
+                let stillAt = max(starts[i], flight.map { min($0.t0 + $0.landing + 0.4, clipEnd - 0.15) } ?? starts[i] + lengths[i] * 0.35)
+                var stillTaken = stills == nil
                 while let fr = src.nextFrame() {
                     let t = bases[i] + max(0, fr.time - starts[i])
                     guard t > lastTime + 0.0005 else { continue }
@@ -268,6 +276,10 @@ public func exportFilm(_ shots: [FilmShot], endCard: FilmEndCard? = nil, to outp
                         ctx.scaleBy(x: shrink, y: shrink)
                         if let flight { drawTracer(flight, tau: fr.time - flight.t0, scale: lineScale, colour: colour, into: ctx) }
                         ctx.restoreGState()
+                        if !stillTaken, fr.time >= stillAt, let stills, let picture = ctx.makeImage() {
+                            stillTaken = true
+                            writeJPEG(picture, to: stills.appendingPathComponent("shot-\(i + 1).jpg"))
+                        }
                         if keepClean {
                             if clean.count != dStride * H { clean = [UInt8](repeating: 0, count: dStride * H); cleanStride = dStride }
                             clean.withUnsafeMutableBytes { _ = memcpy($0.baseAddress!, dBase, dStride * H) }
@@ -352,17 +364,35 @@ public func exportFilm(_ shots: [FilmShot], endCard: FilmEndCard? = nil, to outp
     if writer.status != .completed { throw writer.error ?? Err("the film could not be written") }
 }
 
-/// A few seconds of the round's scorecard, as a video with no sound.
+/// A frame saved as a JPEG, for a still the app offers later. A failure only means no still.
+func writeJPEG(_ picture: CGImage, to url: URL) {
+    try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    guard let dest = CGImageDestinationCreateWithURL(url as CFURL, "public.jpeg" as CFString, 1, nil) else { return }
+    CGImageDestinationAddImage(dest, picture, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+    CGImageDestinationFinalize(dest)
+}
+
+/// The end of a round as a video with no sound: the standings for a few seconds, then
+/// the full scorecard, both over the card's background, with a short dissolve between.
 public func exportRoundCard(_ card: RoundCard, width: Int, height: Int, to output: URL) async throws {
     let W = max(2, width / 2 * 2), H = max(2, height / 2 * 2)
     let space = CGColorSpace(name: CGColorSpace.sRGB)!
     let info = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
     let stride = W * 4
-    var picture = [UInt8](repeating: 0, count: stride * H)
-    picture.withUnsafeMutableBytes { raw in
-        guard let ctx = CGContext(data: raw.baseAddress, width: W, height: H, bitsPerComponent: 8, bytesPerRow: stride, space: space, bitmapInfo: info) else { return }
-        paintRoundCard(card, into: ctx, width: CGFloat(W), height: CGFloat(H))
+    let backdrop = loadBackdrop(card)
+    func render(_ paint: (CGContext) -> Void) -> CGImage? {
+        guard let ctx = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: stride, space: space, bitmapInfo: info) else { return nil }
+        paint(ctx)
+        return ctx.makeImage()
     }
+    let showStandings = card.standingsTime > 0 && !card.players.isEmpty
+    let first = showStandings ? render { paintStandings(card, into: $0, width: CGFloat(W), height: CGFloat(H), backdrop: backdrop) } : nil
+    guard let scorecard = render({ paintRoundCard(card, into: $0, width: CGFloat(W), height: CGFloat(H), backdrop: backdrop) }) else {
+        throw Err("the scorecard could not be drawn")
+    }
+    let fade = 12
+    let standingFrames = first == nil ? 0 : Int((card.standingsTime * 30).rounded())
+    let cardFrames = max(1, Int((card.seconds * 30).rounded()))
 
     try? FileManager.default.removeItem(at: output)
     let writer = try AVAssetWriter(outputURL: output, fileType: .mp4)
@@ -374,7 +404,7 @@ public func exportRoundCard(_ card: RoundCard, width: Int, height: Int, to outpu
     writer.add(vIn)
     guard writer.startWriting() else { throw writer.error ?? Err("scorecard writer failed") }
     writer.startSession(atSourceTime: .zero)
-    let frames = max(1, Int((card.seconds * 30).rounded()))
+    let frames = standingFrames + cardFrames
     for n in 0..<frames {
         try await waitUntilReady(vIn, writer)
         guard let pool = adaptor.pixelBufferPool else { throw Err("no pixel buffers for the scorecard") }
@@ -383,8 +413,16 @@ public func exportRoundCard(_ card: RoundCard, width: Int, height: Int, to outpu
         guard let dst = made else { throw Err("no pixel buffer for the scorecard") }
         CVPixelBufferLockBaseAddress(dst, [])
         let dStride = CVPixelBufferGetBytesPerRow(dst), dBase = CVPixelBufferGetBaseAddress(dst)!
-        picture.withUnsafeBytes { raw in
-            for y in 0..<H { memcpy(dBase + y * dStride, raw.baseAddress! + y * stride, min(dStride, stride)) }
+        if let ctx = CGContext(data: dBase, width: W, height: H, bitsPerComponent: 8, bytesPerRow: dStride, space: space, bitmapInfo: info) {
+            let frame = CGRect(x: 0, y: 0, width: W, height: H)
+            // The scorecard comes in over the last few frames of the standings.
+            let into = n - (standingFrames - fade)
+            if let first, n < standingFrames {
+                ctx.draw(first, in: frame)
+                if into > 0 { ctx.setAlpha(CGFloat(into) / CGFloat(fade)); ctx.draw(scorecard, in: frame) }
+            } else {
+                ctx.draw(scorecard, in: frame)
+            }
         }
         CVPixelBufferUnlockBaseAddress(dst, [])
         adaptor.append(dst, withPresentationTime: CMTime(value: CMTimeValue(n), timescale: 30))

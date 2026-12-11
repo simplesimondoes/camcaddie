@@ -15,6 +15,7 @@ struct ContentView: View {
     @State private var tab = AppTab.film
     @State private var choosing = false
     @State private var reel = ReelStore()
+    @State private var access = Access()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.webAuthenticationSession) private var web
     @Environment(\.colorScheme) private var scheme
@@ -74,6 +75,9 @@ struct ContentView: View {
             }
         }
         .tint(Sonna.ink)
+        .environment(access)
+        .onChange(of: reel.roundID, initial: true) { access.round = reel.roundID }
+        .onChange(of: access.unlocked, initial: true) { details.allow(access.unlocked) }
         .onChange(of: picks) { _, items in
             guard let item = items.first else { return }
             picks = []
