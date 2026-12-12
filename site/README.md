@@ -1,21 +1,17 @@
 # sonnatracer.com
 
-One static page whose only job is waitlist sign-ups. No build step: deploy this folder as it is
-(Vercel project with `site` as the root directory).
+The marketing site for Sonna Tracer: a home page, guides, support and privacy. No build step:
+deploy this folder as it is (Vercel project with `site` as the root directory). A push to
+`tracer-prototype` deploys it.
 
-## Waitlist
-
-The form (`assets/waitlist.js`, shared by every page) posts to Sonna Golf's `join-waitlist` edge
-function. The source is `sonna-tracer` from the home page and `sonna-tracer-guide-…` from a guide, so
-sign-ups land in `launch_waitlist` beside the main site's and send the usual notice to the support
-inbox. Nothing in Sonna Golf had to change for it. Count them with:
+Every page leads to the App Store (`https://apps.apple.com/app/id6844704545`). The pre-launch
+waitlist is gone; its sign-ups are in Sonna Golf's `launch_waitlist` with a `sonna-tracer…` source:
 
 ```sql
 select source, count(*) from launch_waitlist where source like 'sonna-tracer%' group by source;
 ```
 
-The function has no double opt-in yet (see the TODO at the top of it). The page promises one email
-at launch and nothing else; keep to that until double opt-in exists.
+Search keywords and which page targets each are in [KEYWORDS.md](KEYWORDS.md).
 
 ## Pictures and the hero clip
 
