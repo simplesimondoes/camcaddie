@@ -17,6 +17,8 @@ enum Brand {
 /// (`src/index.css`): white canvas, forest ink, hairlines instead of cards,
 /// one filled pill per screen. Light and dark values match the web app's.
 enum Sonna {
+    /// The widest a column of text and buttons gets, on the open iPhone Duo and other wide windows.
+    static let readable: CGFloat = 720
     static let paper = dynamic(light: 0xFFFFFF, dark: 0x0E2E20)
     static let paperSoft = dynamic(light: 0xF4F6F7, dark: 0x163F2F)
     static let line = dynamic(light: 0xE3E7EA, dark: 0x2A5C44)

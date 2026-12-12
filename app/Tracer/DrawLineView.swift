@@ -218,7 +218,7 @@ struct DrawLineView: View {
                 if step != .shape, let current, let still {
                     // Out of the finger's way: in the top corner away from the dot.
                     let left = current.x * k > geo.size.width / 2
-                    magnifier(still, at: current)
+                    magnifier(still, at: current, k: k)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: left ? .topLeading : .topTrailing)
                         .padding(10)
                         .allowsHitTesting(false)
@@ -269,11 +269,11 @@ struct DrawLineView: View {
 
     /// The frame four times life size around the dot, so the ball can be seen while a
     /// finger is on the picture.
-    private func magnifier(_ image: CGImage, at point: CGPoint) -> some View {
+    private func magnifier(_ image: CGImage, at point: CGPoint, k: CGFloat) -> some View {
         let side: CGFloat = 132, zoom: CGFloat = 4
         return Canvas { context, size in
-            // Clip pixels to magnifier points: the same fit as the picture, times the zoom.
-            let scale = size.width / CGFloat(max(1, request.width)) * zoom * (UIScreen.main.bounds.width - 40) / side
+            // Clip pixels to magnifier points: the picture's own fit, times the zoom.
+            let scale = k * zoom
             let w = CGFloat(request.width) * scale, h = CGFloat(request.height) * scale
             context.draw(Image(decorative: image, scale: 1),
                          in: CGRect(x: size.width / 2 - point.x * scale, y: size.height / 2 - point.y * scale, width: w, height: h))

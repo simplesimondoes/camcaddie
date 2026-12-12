@@ -51,8 +51,10 @@ struct ContentView: View {
                             RoundLinkView(rounds: rounds, details: details, reel: reel, midHole: !hole.shots.isEmpty, embedded: true,
                                           picked: { tab = .film }, players: { choosing = true },
                                           playersSummary: details.playersSummary(round: rounds.round))
+                            .frame(maxWidth: Sonna.readable)
                         case .videos:
                             ReelView(reel: reel, round: rounds.round, details: details, embedded: true)
+                                .frame(maxWidth: Sonna.readable)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -180,6 +182,56 @@ struct ContentView: View {
     /// The first thing anyone sees: a traced shot playing, with the ways in under it.
     /// Always on forest, like the graphics the app writes on a video.
     private var start: some View {
+        GeometryReader { geo in
+            // The open iPhone Duo and other wide windows: the clip keeps its own shape on
+            // the left and the ways in stand beside it, rather than a sky stretched across.
+            // A phone held upright is about half as wide as it is tall; the closed Duo is wider
+            // than that, and filling its width would push the golfer down behind the buttons.
+            if geo.size.width > geo.size.height {
+                wideStart
+            } else if geo.size.width > geo.size.height * 0.6 {
+                squareStart
+            } else {
+                tallStart
+            }
+        }
+    }
+
+    private var wideStart: some View {
+        HStack(spacing: 32) {
+            HeroClip()
+                .aspectRatio(720.0 / 1280.0, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .padding(.vertical, 16)
+            VStack(alignment: .leading, spacing: 0) {
+                Spacer(minLength: 0)
+                ways
+            }
+            .frame(maxWidth: 440)
+            .padding(.bottom, 12)
+        }
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Sonna.paper.ignoresSafeArea())
+    }
+
+    /// Between the two: the clip whole as a card, with the ways in under it.
+    private var squareStart: some View {
+        VStack(spacing: 16) {
+            HeroClip()
+                .aspectRatio(720.0 / 1280.0, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ways
+                .frame(maxWidth: Sonna.readable)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+        .background(Sonna.paper.ignoresSafeArea())
+    }
+
+    private var tallStart: some View {
         ZStack(alignment: .bottom) {
             Sonna.paper.ignoresSafeArea()
             HeroClip()
@@ -203,33 +255,38 @@ struct ContentView: View {
                 .padding(.bottom, 234)
                 .ignoresSafeArea(edges: .top)
 
-            VStack(alignment: .leading, spacing: 0) {
-                if rounds.round == nil {
-                    Button { connect() } label: {
-                        HStack(spacing: 6) {
-                            Text("Scoring in Sonna Golf? Connect your round")
-                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
-                        }
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Sonna.signal)
-                        .frame(minHeight: 44)
+            ways
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
+        }
+    }
+
+    /// The link to Sonna Golf, then the buttons that bring a clip in.
+    private var ways: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if rounds.round == nil {
+                Button { connect() } label: {
+                    HStack(spacing: 6) {
+                        Text("Scoring in Sonna Golf? Connect your round")
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
                     }
-                    .buttonStyle(.plain)
-                } else {
-                    Text("Film from behind, keep the phone still and leave the sound on.")
-                        .sonnaBody()
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(minHeight: 44)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Sonna.signal)
+                    .frame(minHeight: 44)
                 }
-                PhotosPicker(selection: $picks, maxSelectionCount: 12, selectionBehavior: .ordered, matching: .videos, preferredItemEncoding: .current) {
-                    Label("Play a hole: add all its clips", systemImage: "square.stack.fill")
-                }
-                .buttonStyle(SonnaButtonStyle(variant: .signal))
-                .padding(.bottom, 8)
-                sources(record: "Record a shot")
+                .buttonStyle(.plain)
+            } else {
+                Text("Film from behind, keep the phone still and leave the sound on.")
+                    .sonnaBody()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: 44)
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 12)
+            PhotosPicker(selection: $picks, maxSelectionCount: 12, selectionBehavior: .ordered, matching: .videos, preferredItemEncoding: .current) {
+                Label("Play a hole: add all its clips", systemImage: "square.stack.fill")
+            }
+            .buttonStyle(SonnaButtonStyle(variant: .signal))
+            .padding(.bottom, 8)
+            sources(record: "Record a shot")
         }
     }
 
@@ -354,6 +411,6 @@ struct TabBar: View {
             }
             .padding(.horizontal, 8)
         }
-        .background(Sonna.paper.ignoresSafeArea(edges: .bottom))
+        .background(Sonna.paper.ignoresSafeArea(edges: [.bottom, .horizontal]))
     }
 }

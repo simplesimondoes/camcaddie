@@ -76,14 +76,31 @@ turn, a dotted label, the second line in Instrument Serif italic, Apple's iPhone
 | 4 | Social or long form | Upright for Reels. *Wide for YouTube.* | A wide video and an upright one |
 | 5 | Like on TV | Yards count up. *Landings zoom in.* | Counting yardage and the landing circle |
 | 6 | Draw it yourself | Lost the ball? *Draw the line.* | Draw step 3 |
-| 7 | Round complete | Finish on *the full scorecard.* | The round scorecard |
+| 7 | Round complete | Finish on *the full scorecard.* | The round scorecard over a shot from the round (the putt on 17) |
 
-Every frame and screen is real app output with made-up names and scores. The video frames were
+Every frame and screen is real app output with made-up names and scores. Slides 1, 5 and 7 were redone for 1.0 with the Sonna Tracer logo: the drive by `camtrace film`, the scorecard by `camtrace scorecard --background` at the phone screen's shape. The video frames were
 rendered by the engine at the phone screen's own shape (clips cropped first with `crop.swift` /
 `cropv.swift`), so they fill the screen with the banner and cards laid out for it.
 
 Apple's frame is not in this repo and must never be: Apple's licence lets it be used in these
 images but not passed on. `compose.swift` reads it from `~/Developer/apple-design-resources/bezels`.
+
+## App Review notes (4000)
+
+Sonna Tracer draws a golf ball's flight onto a video and adds the hole, the club and the score. Everything runs on the device; no account is needed to use it.
+
+TO TRY IT
+1. Film tab: tap From Photos or From Files and pick a golf clip filmed from behind the player. The app finds the strike by its sound and draws the ball's flight. If it picks the wrong moment, scrub to the strike and show it. You can also draw the line by hand from the shot menu.
+2. Tap Finish the hole, enter the number of shots, and the hole video is made with the result card at the end. Share or save it.
+3. Videos tab: finished holes join into one round video that ends on the standings and the scorecard.
+
+SIGN-IN (OPTIONAL)
+Sign-in is only for Connect to Sonna Golf, our scoring app, which fills in the course, the hole and the scores. It opens Sonna Golf's sign-in page in Apple's secure web sheet, then lists the rounds of that account. The demo account above has a round with scores, so the hole and the scores appear on the video once a round is picked. Everything else works without signing in.
+
+IN-APP PURCHASES
+Free: tracing shots and sharing hole and single-shot videos, with the Sonna Tracer logo on the video. A round video can be made and watched for free; saving or sharing it needs Tracer Pro (monthly, or yearly with a 7 day free trial) or a Round Pass (one round video, consumable). Tracer Pro also takes the logo off and unlocks the colour looks. Restore purchases is on the paywall.
+
+The app uses the camera and microphone to film shots, and the photo library to save finished videos. Clips are picked with the system photo picker.
 
 ## What's New (build 0.1 (3))
 
