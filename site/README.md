@@ -4,7 +4,7 @@ The marketing site for Sonna Tracer: a home page, guides, support and privacy. N
 deploy this folder as it is (Vercel project with `site` as the root directory). A push to
 `tracer-prototype` deploys it.
 
-Every page leads to the App Store (`https://apps.apple.com/app/id6844704545`). The pre-launch
+Every page leads to the App Store (`https://apps.apple.com/app/sonna-tracer/id6844704545`). The pre-launch
 waitlist is gone; its sign-ups are in Sonna Golf's `launch_waitlist` with a `sonna-tracer…` source:
 
 ```sql
