@@ -135,30 +135,100 @@ struct PlayerLayerView: UIViewRepresentable {
 }
 
 /// The tracer, drawn over the playing clip so the replay needs no re-encoding.
-/// Same strokes as the exported clip.
-struct TracerOverlay: View {
+/// Same strokes as the exported clip. Drawn with layers on a display link rather than a
+/// SwiftUI canvas: the canvas could stop reaching the screen while still being drawn,
+/// leaving the line frozen, missing until the next redraw, or showing before the strike.
+struct TracerOverlay: UIViewRepresentable {
     let analysis: TraceAnalysis
     let player: AVPlayer
     /// Which of the line colours to draw in.
     var colour = 0
 
-    var body: some View {
-        TimelineView(.animation) { _ in
-            Canvas { context, size in
-                let points = analysis.line(at: player.currentTime().seconds)
-                guard points.count > 1 else { return }
-                let k = size.width / CGFloat(max(1, analysis.width))
-                var path = Path()
-                path.move(to: CGPoint(x: points[0].x * k, y: points[0].y * k))
-                for p in points.dropFirst() { path.addLine(to: CGPoint(x: p.x * k, y: p.y * k)) }
-                let unit = CGFloat(min(analysis.width, analysis.height)) / 1080 * k
-                for stroke in tracerStrokes(colour: colour) {
-                    context.stroke(path, with: .color(Color(red: stroke.red, green: stroke.green, blue: stroke.blue).opacity(stroke.alpha)),
-                                   style: StrokeStyle(lineWidth: stroke.width * unit, lineCap: .round, lineJoin: .round))
+    func makeUIView(context: Context) -> LineView {
+        let view = LineView()
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        view.update(analysis: analysis, player: player, colour: colour)
+        return view
+    }
+
+    func updateUIView(_ view: LineView, context: Context) {
+        view.update(analysis: analysis, player: player, colour: colour)
+    }
+
+    static func dismantleUIView(_ view: LineView, coordinator: ()) {
+        view.stop()
+    }
+
+    final class LineView: UIView {
+        private var analysis: TraceAnalysis?
+        private weak var player: AVPlayer?
+        private var colour = -1
+        private var strokes: [CAShapeLayer] = []
+        private var link: CADisplayLink?
+
+        func update(analysis: TraceAnalysis, player: AVPlayer, colour: Int) {
+            self.analysis = analysis
+            self.player = player
+            if colour != self.colour {
+                self.colour = colour
+                strokes.forEach { $0.removeFromSuperlayer() }
+                strokes = tracerStrokes(colour: colour).map { stroke in
+                    let shape = CAShapeLayer()
+                    shape.fillColor = nil
+                    shape.strokeColor = UIColor(red: stroke.red, green: stroke.green, blue: stroke.blue, alpha: stroke.alpha).cgColor
+                    shape.lineCap = .round
+                    shape.lineJoin = .round
+                    shape.actions = ["path": NSNull(), "lineWidth": NSNull()]
+                    layer.addSublayer(shape)
+                    return shape
                 }
             }
+            redraw()
         }
-        .allowsHitTesting(false)
+
+        func stop() {
+            link?.invalidate()
+            link = nil
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window != nil, link == nil {
+                let link = CADisplayLink(target: self, selector: #selector(tick))
+                link.add(to: .main, forMode: .common)
+                self.link = link
+            } else if window == nil {
+                stop()
+            }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            strokes.forEach { $0.frame = bounds }
+            redraw()
+        }
+
+        @objc private func tick() { redraw() }
+
+        private func redraw() {
+            guard let analysis, let player, bounds.width > 0 else { return }
+            let points = analysis.line(at: player.currentTime().seconds)
+            let k = bounds.width / CGFloat(max(1, analysis.width))
+            let path = CGMutablePath()
+            if points.count > 1 {
+                path.move(to: CGPoint(x: points[0].x * k, y: points[0].y * k))
+                for p in points.dropFirst() { path.addLine(to: CGPoint(x: p.x * k, y: p.y * k)) }
+            }
+            let unit = CGFloat(min(analysis.width, analysis.height)) / 1080 * k
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            for (shape, stroke) in zip(strokes, tracerStrokes(colour: colour)) {
+                shape.path = path
+                shape.lineWidth = stroke.width * unit
+            }
+            CATransaction.commit()
+        }
     }
 }
 

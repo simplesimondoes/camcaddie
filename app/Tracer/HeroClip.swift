@@ -114,7 +114,9 @@ final class HeroClipView: UIView {
     private func settle() {
         if asked { return }
         let still = !UIAccessibility.isVideoAutoplayEnabled
-        playBadge.isHidden = !still
+        // No badge over the still: the picture already shows a finished trace, and a
+        // big play button made the start screen look like a paused video.
+        playBadge.isHidden = true
         accessibilityTraits = still ? [.image, .button] : .image
         accessibilityHint = still ? "Plays the clip" : nil
         // Held still, the poster is the picture: the player is hidden, so a seek that lands

@@ -79,9 +79,15 @@ public func holeResultName(strokes: Int, par: Int) -> String {
 /// The part of the clip a shot's replay and film segment cover: from just before
 /// the strike to just after the line stops growing. A clip with no trace has no
 /// strike to go by, so it is the whole clip until it is trimmed.
+///
+/// A line that stops where the ball was last seen often stops well before the ball comes
+/// down, sometimes under a second after the strike, and cutting just after it ends the clip
+/// with the ball still in the air. So the cut stays open for a good while after the strike
+/// unless the line covers the whole flight. Players clamp the end to the clip's length.
 public func shotRange(_ analysis: TraceAnalysis) -> ClosedRange<Double> {
     guard analysis.traced else { return 0...max(0.5, analysis.lineEnd) }
-    return max(0, analysis.impactSeconds - 2.5)...(analysis.lineEnd + 2)
+    let after = analysis.fullFlight ? analysis.lineEnd + 2 : max(analysis.lineEnd + 2, analysis.impactSeconds + 6)
+    return max(0, analysis.impactSeconds - 2.5)...after
 }
 
 /// A clip that goes into a hole as it is, with no line: a putt, a chip, or a shot the
