@@ -177,18 +177,9 @@ struct RoundLinkView: View {
         }
     }
 
-    /// Opens Sonna Golf's round picker, and links the round the player picks there.
+    /// Connects to Sonna Golf, and links the round being played there.
     private func connect() {
-        rounds.problem = nil
-        let before = rounds.round
-        Task {
-            switch await SonnaConnect.pick(with: web) {
-            case .picked(let pass):
-                if let round = await rounds.link(pass) { details.take(round, .linked, midHole: midHole, replacing: before) }
-            case .closed: break
-            case .failed: rounds.problem = SonnaConnect.problem
-            }
-        }
+        Task { await rounds.connectAndSuggest(with: web, details: details, midHole: midHole) }
     }
 
     private func paste(_ text: String) {

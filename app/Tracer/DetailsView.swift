@@ -95,13 +95,19 @@ struct DetailsView: View {
     @Bindable var details: ShotDetails
     /// The round linked from Sonna Golf, which knows the par and length of each hole.
     var round: SonnaRound?
+    /// The link to Sonna Golf, offered first: a linked round fills in the course, the hole and the score.
+    var rounds: RoundStore?
+    /// True while shots are already filmed on the current hole, which keeps its number.
+    var midHole = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.webAuthenticationSession) private var web
     @State private var selling = false
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Hole") {
+                if let rounds { sonnaGolf(rounds) }
+                Section(rounds == nil ? "Hole" : "Or type it in") {
                     TextField("Course name", text: $details.overlay.course)
                         .textInputAutocapitalization(.words)
                         .autocorrectionDisabled()
@@ -197,7 +203,7 @@ struct DetailsView: View {
             .onChange(of: details.overlay.hole) { card() }
             .onChange(of: details.overlay.unit) { card() }
             .tint(Sonna.ink)
-            .navigationTitle("Video details")
+            .navigationTitle("Course and hole")
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $selling) { PaywallView(reason: .look) }
             .toolbar {
@@ -208,9 +214,97 @@ struct DetailsView: View {
 }
 
 extension DetailsView {
+    /// Linked: the round, and the hole it says is next. Connected: the player's other
+    /// rounds to pick from. Neither: the way to connect.
+    @ViewBuilder
+    private func sonnaGolf(_ rounds: RoundStore) -> some View {
+        Section {
+            if let linked = rounds.round {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(!linked.event.isEmpty ? linked.event : !linked.course.isEmpty ? linked.course : "Your round").fontWeight(.bold)
+                    Text(RoundLinkView.score(linked)).font(.subheadline).foregroundStyle(Sonna.inkMute)
+                }
+                if let next = linked.nextHole, details.overlay.hole != next, !midHole {
+                    Button {
+                        details.pick(hole: next, from: linked)
+                    } label: {
+                        Label("Use hole \(next), the next to play", systemImage: "flag")
+                    }
+                }
+                Button {
+                    let before = rounds.round
+                    Task { if let fresh = await rounds.refresh() { details.take(fresh, .refreshed, midHole: midHole, replacing: before) } }
+                } label: {
+                    Label(rounds.busy ? "Reading the round" : "Update the score", systemImage: "arrow.clockwise")
+                }
+                .disabled(rounds.busy)
+                Button("Unlink this round", role: .destructive) {
+                    if details.overlay.initials == linked.initials { details.overlay.initials = "" }
+                    rounds.unlink()
+                }
+            } else if !rounds.isConnected {
+                Button { connect(rounds) } label: {
+                    Label(rounds.busy ? "Reading the round" : "Connect to Sonna Golf", systemImage: "link")
+                        .fontWeight(.bold)
+                }
+                .disabled(rounds.busy)
+            }
+            if let problem = rounds.problem {
+                Text(problem).font(.footnote).foregroundStyle(Sonna.inkMute)
+            }
+        } header: {
+            Text("From Sonna Golf")
+        } footer: {
+            Text(rounds.round != nil
+                 ? "Pick any hole below to change it. Its par and length come from the round."
+                 : rounds.isConnected
+                 ? "Pick the round to put on the video."
+                 : "Scoring in Sonna Golf? Connect once and the course, hole, par, length and your score are filled in for you.")
+        }
+        if rounds.isConnected && !midHole {
+            Section {
+                ForEach(rounds.myRounds) { mine in
+                    Button {
+                        let before = rounds.round
+                        Task {
+                            if let linked = await rounds.link(mine) {
+                                details.take(linked, .linked, midHole: midHole, replacing: before)
+                                if let next = linked.nextHole { details.pick(hole: next, from: linked) }
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(mine.title).foregroundStyle(Sonna.ink)
+                                Text(mine.detail).font(.footnote).foregroundStyle(Sonna.inkMute)
+                            }
+                            Spacer()
+                            if mine.live == true {
+                                Text("Live").font(.caption.weight(.heavy)).foregroundStyle(Sonna.signalInk)
+                                    .padding(.horizontal, 8).padding(.vertical, 3).background(Sonna.signal, in: Capsule())
+                            }
+                        }
+                    }
+                    .disabled(rounds.busy)
+                }
+                if rounds.myRounds.isEmpty {
+                    Text("No rounds yet. Start one in Sonna Golf and it shows up here.").foregroundStyle(Sonna.inkMute)
+                }
+                Button("Disconnect from Sonna Golf", role: .destructive) { rounds.disconnect() }
+            } header: {
+                Text("Your rounds")
+            }
+            .task { await rounds.loadMyRounds() }
+        }
+    }
+
+    private func connect(_ rounds: RoundStore) {
+        Task { await rounds.connectAndSuggest(with: web, details: details, midHole: midHole) }
+    }
+
     /// A different hole or unit: take that hole's par and length from the linked round.
     private func card() {
-        guard let round else { return }
+        guard let round = rounds?.round ?? round else { return }
         details.take(round, .card, midHole: true)
     }
 }

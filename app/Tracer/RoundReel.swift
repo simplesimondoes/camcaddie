@@ -180,7 +180,9 @@ struct ReelView: View {
     let reel: ReelStore
     var round: SonnaRound?
     let details: ShotDetails
-    /// True on the Videos tab, where there is nothing to close.
+    /// Where a finished round video is kept, so it is in Videos afterwards.
+    var library: LibraryStore?
+    /// True when pushed from Videos, where the bar has its own way back.
     var embedded = false
     @Environment(\.dismiss) private var dismiss
     @Environment(Access.self) private var access
@@ -216,7 +218,6 @@ struct ReelView: View {
             HStack {
                 Text("Round video").sonnaLabel()
                 Spacer()
-                if embedded { proButton }
                 if !embedded {
                     Button("Done") { dismiss() }
                         .font(.system(size: 15, weight: .bold))
@@ -301,7 +302,9 @@ struct ReelView: View {
         .interactiveDismissDisabled(joining)
         .sheet(item: $shared) { clip in ActivityView(url: clip.url) }
         .sheet(item: $selling) { reason in PaywallView(reason: reason) }
-        .fullScreenCover(item: $watching) { clip in Watch(url: clip.url) }
+        .fullScreenCover(item: $watching) { clip in
+            Watch(url: clip.url, locked: !access.unlocked) { selling = .roundVideo }
+        }
         .sheet(isPresented: $choosingBackground) { BackgroundPicker(reel: reel, round: round) }
         .onChange(of: reel.background) { made = nil }
         .task(id: films.first?.id) {
@@ -320,23 +323,6 @@ struct ReelView: View {
             }
             Button("Keep them", role: .cancel) {}
         }
-    }
-
-    /// Tracer Pro: to buy it, or to see that it is on.
-    private var proButton: some View {
-        Button { selling = .browse } label: {
-            HStack(spacing: 5) {
-                Image(systemName: access.isPro ? "checkmark.seal.fill" : "sparkles")
-                Text("Pro")
-            }
-            .font(.system(size: 13, weight: .heavy))
-            .foregroundStyle(Sonna.signalInk)
-            .padding(.horizontal, 12)
-            .frame(height: 30)
-            .background(Sonna.signal, in: Capsule())
-            .frame(minHeight: 44)
-        }
-        .accessibilityLabel(access.isPro ? "Tracer Pro is on" : "Tracer Pro")
     }
 
     /// What the end of the round video looks like, and the button to change its background.
@@ -444,6 +430,9 @@ struct ReelView: View {
             do {
                 try await Task.detached(priority: .userInitiated) { try await joinFilms(parts, scorecard: card, to: url) }.value
                 made = url
+                let name = round.map { !$0.event.isEmpty ? $0.event : $0.course } ?? ""
+                await library?.keep(url, kind: .round, title: name.isEmpty ? "Round video" : name,
+                                    detail: films.count == 1 ? "1 hole" : "\(films.count) holes")
                 if access.unlocked { shared = SharedClip(url: url) } else { watching = SharedClip(url: url) }
             } catch {
                 failed = true
@@ -577,33 +566,4 @@ func thumbnail(_ url: URL, size: Int = 360) -> UIImage? {
 
 extension PaywallView.Reason: Identifiable {
     var id: Self { self }
-}
-
-/// The round video, full screen, to watch before deciding to keep it.
-private struct Watch: View {
-    let url: URL
-    @Environment(\.dismiss) private var dismiss
-    @State private var player: AVPlayer?
-
-    var body: some View {
-        ZStack(alignment: .topTrailing) {
-            Color.black.ignoresSafeArea()
-            if let player { VideoPlayer(player: player).ignoresSafeArea() }
-            Button { dismiss() } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(.black.opacity(0.5), in: Circle())
-            }
-            .padding(16)
-            .accessibilityLabel("Close")
-        }
-        .onAppear {
-            let made = AVPlayer(url: url)
-            player = made
-            made.play()
-        }
-        .onDisappear { player?.pause() }
-    }
 }

@@ -180,6 +180,8 @@ struct ResultView: View {
     let analysis: TraceAnalysis
     @Bindable var details: ShotDetails
     let hole: HoleStore
+    let rounds: RoundStore
+    let library: LibraryStore
     /// Why the clip has no line, when one was looked for and not found.
     var note: String? = nil
     /// Set when a strike marked by hand found no ball: said once, then cleared.
@@ -189,7 +191,12 @@ struct ResultView: View {
     /// Opens the clip so the line can be drawn by hand.
     let draw: () -> Void
     let again: () -> Void
+    /// Called once the shot is in the hole, so the hole screen can offer the next one.
+    var kept: () -> Void = {}
     @State private var replay: ReplayPlayer?
+    @State private var saving = false
+    /// Set when the shot was saved on its own: closing the share sheet goes back home.
+    @State private var savedAlone = false
     /// Off when the line is left off a traced shot.
     @State private var lineOn = true
     @State private var showTracer = false
@@ -253,16 +260,16 @@ struct ResultView: View {
 
             VStack(spacing: 0) {
                 Rectangle().fill(Sonna.line).frame(height: 1)
+                Button { editing = true } label: {
+                    SonnaRow(label: "Course and hole", value: courseSummary, opens: true)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("From your Sonna Golf round, or typed in")
                 Button { describing = true } label: {
                     SonnaRow(label: "Club and distance", value: shotSummary, opens: true)
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Choose what the shot's card says")
-                Button { editing = true } label: {
-                    SonnaRow(label: "Video details", value: details.holeSummary, opens: true)
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Choose what is written over the video")
                 Button { showTracer = true } label: {
                     SonnaRow(label: "Tracer line", value: lineSummary, opens: true)
                 }
@@ -270,27 +277,17 @@ struct ResultView: View {
             }
             .padding(.top, 10)
 
-            HStack(spacing: 8) {
-                Button(action: keep) {
-                    if adding {
-                        HStack(spacing: 8) { ProgressView().tint(Sonna.signalInk); Text("Adding") }
-                    } else {
-                        Text(addLabel)
-                    }
+            Button { saving = true } label: {
+                if adding || exporting {
+                    HStack(spacing: 8) { ProgressView().tint(Sonna.signalInk); Text(adding ? "Adding to the hole" : "Preparing the video") }
+                } else {
+                    Text("Save")
                 }
-                .buttonStyle(SonnaButtonStyle(variant: .signal))
-                Button(action: export) {
-                    if exporting {
-                        HStack(spacing: 8) { ProgressView().tint(Sonna.paper); Text("Preparing") }
-                    } else {
-                        Text("Share or save")
-                    }
-                }
-                .buttonStyle(SonnaButtonStyle())
             }
+            .buttonStyle(SonnaButtonStyle(variant: .signal))
             .disabled(exporting || adding)
             .padding(.top, 12)
-            Button(hole.shots.isEmpty ? "Trace another clip" : "Discard this clip", action: again)
+            Button(hole.shots.isEmpty ? "Discard and go back" : "Discard this clip", action: again)
                 .buttonStyle(SonnaButtonStyle(variant: .quiet))
                 .disabled(exporting || adding)
                 .padding(.top, 4)
@@ -307,8 +304,12 @@ struct ResultView: View {
             if !hole.shots.isEmpty { details.overlay.shot = hole.nextShot(for: details.playing) }
         }
         .onDisappear { replay?.stop() }
-        .sheet(item: $shared) { clip in ActivityView(url: clip.url) }
-        .sheet(isPresented: $editing) { DetailsView(details: details) }
+        .sheet(item: $shared, onDismiss: { if savedAlone { again() } }) { clip in ActivityView(url: clip.url) }
+        .sheet(isPresented: $editing) { DetailsView(details: details, round: rounds.round, rounds: rounds) }
+        .sheet(isPresented: $saving) {
+            SaveChoices(hole: hole, details: details, single: { saving = false; export() }, add: { saving = false; keep() })
+                .presentationDetents([.height(details.isGroup ? 330 : 310)])
+        }
         .sheet(isPresented: $describing) {
             ShotView(facts: $details.facts, details: details) { hole.nextShot(for: $0) }
         }
@@ -394,15 +395,15 @@ struct ResultView: View {
         .background(Sonna.paper.ignoresSafeArea())
     }
 
+    private var courseSummary: String {
+        let summary = details.holeSummary
+        if summary == "Add", let round = rounds.round { return round.event.isEmpty ? round.course : round.event }
+        return summary
+    }
+
     private var shotSummary: String {
         let summary = details.facts.summary(unit: details.overlay.unit)
         return summary.isEmpty ? "Add" : summary
-    }
-
-    private var addLabel: String {
-        let number = details.overlay.shot ?? hole.nextShot(for: details.playing)
-        if details.isGroup { return "Add \(details.label(details.playing)), shot \(number)" }
-        return hole.shots.isEmpty ? "Add to hole video" : "Add as shot \(number)"
     }
 
     /// Puts this shot, as trimmed, into the hole video and goes back to the hole.
@@ -414,7 +415,7 @@ struct ResultView: View {
         Task {
             do {
                 try await hole.keep(shown, range: replay.range, details: details)
-                again()
+                kept()
             } catch {
                 keepFailed = true
             }
@@ -434,11 +435,77 @@ struct ResultView: View {
                 try await Task.detached(priority: .userInitiated) {
                     try await exportClip(analysis, to: url, range: range, overlay: overlay, colour: colour)
                 }.value
+                let title = details.overlay.club.isEmpty ? "Shot" : details.overlay.club
+                let summary = details.holeSummary
+                await library.keep(url, kind: .shot, title: title, detail: summary == "Add" ? details.overlay.course : summary)
+                savedAlone = true
                 shared = SharedClip(url: url)
             } catch {
                 exportFailed = true
             }
             exporting = false
         }
+    }
+}
+
+/// What Save does with a traced shot: a video of its own now, or a shot in the hole
+/// video. Both are kept in Videos.
+private struct SaveChoices: View {
+    let hole: HoleStore
+    let details: ShotDetails
+    let single: () -> Void
+    let add: () -> Void
+
+    private var number: Int { details.overlay.shot ?? hole.nextShot(for: details.playing) }
+
+    private var holeTitle: String {
+        let name = details.overlay.hole.map { "hole \($0)" } ?? "the hole"
+        if details.isGroup { return "Add to \(name): \(details.label(details.playing)), shot \(number)" }
+        return hole.shots.isEmpty ? "Start a video of \(name)" : "Add to \(name) as shot \(number)"
+    }
+
+    private var holeDetail: String {
+        if hole.shots.isEmpty { return "Then add the hole's other shots, and finish it into one video with the score." }
+        return hole.shots.count == 1 ? "1 shot in it so far. Finish the hole when the last one is in." : "\(hole.shots.count) shots in it so far. Finish the hole when the last one is in."
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Save as").sonnaLabel()
+                .padding(.top, 24)
+            choice("Just this shot", "A video of this shot on its own, to save to Photos or share now.", icon: "square.and.arrow.up", action: single)
+            choice(holeTitle, holeDetail, icon: "flag", action: add)
+            Text("A shot saved on its own, and a hole once finished, is kept in Videos.")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Sonna.inkMute)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 20)
+        .background(Sonna.paper.ignoresSafeArea())
+    }
+
+    private func choice(_ title: String, _ detail: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(alignment: .top, spacing: 14) {
+                Image(systemName: icon)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Sonna.signalInk)
+                    .frame(width: 36, height: 36)
+                    .background(Sonna.signal, in: Circle())
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.system(size: 16, weight: .bold)).foregroundStyle(Sonna.ink)
+                    Text(detail).font(.system(size: 13, weight: .medium)).foregroundStyle(Sonna.inkMute)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Sonna.inkMute)
+                    .padding(.top, 10)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Sonna.paperSoft, in: RoundedRectangle(cornerRadius: 16))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }

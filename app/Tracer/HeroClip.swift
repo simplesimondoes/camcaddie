@@ -23,6 +23,9 @@ final class HeroClipView: UIView {
 
     private let player = AVPlayer()
     private let layerView = AVPlayerLayer()
+    /// The clip's still, always under the video: shown while it loads, while it is held
+    /// still, and if it cannot play at all, so the screen is never an empty colour.
+    private let poster = UIImageView()
     private var watching: [NSObjectProtocol] = []
     private let playBadge = UIImageView(image: UIImage(systemName: "play.circle.fill",
         withConfiguration: UIImage.SymbolConfiguration(pointSize: 64, weight: .regular)))
@@ -43,6 +46,9 @@ final class HeroClipView: UIView {
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
         accessibilityLabel = "A tee shot with the ball's flight drawn in lime, the hole and score across the top, and a card for the shot"
 
+        poster.contentMode = .scaleAspectFill
+        poster.clipsToBounds = true
+        addSubview(poster)
         layerView.player = player
         layerView.videoGravity = .resizeAspectFill
         layer.addSublayer(layerView)
@@ -50,6 +56,12 @@ final class HeroClipView: UIView {
 
         if let clip = Bundle.main.url(forResource: "hero", withExtension: "mp4") {
             player.replaceCurrentItem(with: AVPlayerItem(url: clip))
+            Task { [weak self] in
+                let generator = AVAssetImageGenerator(asset: AVURLAsset(url: clip))
+                generator.appliesPreferredTrackTransform = true
+                guard let still = try? await generator.image(at: Self.stillAt).image else { return }
+                self?.poster.image = UIImage(cgImage: still)
+            }
         }
         player.actionAtItemEnd = .none
         // A file in the app has nothing to buffer, and waiting for it can leave the clip stuck.
@@ -94,6 +106,7 @@ final class HeroClipView: UIView {
         CATransaction.setDisableActions(true)
         layerView.frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height, bounds.width * Self.shape))
         CATransaction.commit()
+        poster.frame = layerView.frame
         playBadge.sizeToFit()
         playBadge.center = CGPoint(x: bounds.midX, y: bounds.height * 0.42)
     }
@@ -104,9 +117,11 @@ final class HeroClipView: UIView {
         playBadge.isHidden = !still
         accessibilityTraits = still ? [.image, .button] : .image
         accessibilityHint = still ? "Plays the clip" : nil
+        // Held still, the poster is the picture: the player is hidden, so a seek that lands
+        // before the clip has loaded can no longer leave the screen blank.
+        layerView.isHidden = still
         if still {
             player.pause()
-            player.seek(to: Self.stillAt, toleranceBefore: .zero, toleranceAfter: .zero)
         } else {
             player.playImmediately(atRate: 1)
         }
@@ -116,6 +131,7 @@ final class HeroClipView: UIView {
         guard !UIAccessibility.isVideoAutoplayEnabled, !asked else { return }
         asked = true
         playBadge.isHidden = true
+        layerView.isHidden = false
         player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
         player.playImmediately(atRate: 1)
     }

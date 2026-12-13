@@ -13,6 +13,12 @@ struct RoundPass: Codable, Equatable {
     /// True for a Quick Play round. Missing in a pass saved before those could be linked.
     var quick: Bool?
 
+    init(token: String, round: String?, quick: Bool?) {
+        self.token = token
+        self.round = round
+        self.quick = quick
+    }
+
     /// Reads a pass out of `sonnatracer://round?token=…&round=…`, or out of a Sonna Golf
     /// web link that carries the token. Anything else is not a pass.
     init?(link: URL) {
@@ -44,6 +50,35 @@ struct RoundPass: Codable, Equatable {
             }
         }
         return nil
+    }
+}
+
+/// One of the connected player's rounds, as Sonna Golf lists them.
+struct MyRound: Codable, Identifiable, Equatable {
+    var kind: String
+    var round_id: String
+    var name: String?
+    var course: String?
+    var date: String?
+    var live: Bool?
+    var holes_played: Int?
+    var next_hole: Int?
+    var round_number: Int?
+
+    var id: String { kind + round_id }
+
+    var title: String {
+        let base = [name, course].compactMap { $0 }.first { !$0.isEmpty } ?? (kind == "quick" ? "Quick Play" : "A round")
+        return round_number.map { "\(base), round \($0)" } ?? base
+    }
+
+    /// "Live · through 6", "Finished · 18 holes", or the date.
+    var detail: String {
+        var parts: [String] = []
+        if live == true { parts.append("Live") } else if let date { parts.append(date) }
+        if let played = holes_played, played > 0 { parts.append(live == true ? "through \(played)" : "\(played) holes") }
+        if kind == "quick" { parts.append("Quick Play") }
+        return parts.joined(separator: " \u{00B7} ")
     }
 }
 
@@ -200,6 +235,47 @@ struct RoundClient {
         throw RoundProblem.server
     }
 
+    /// One call to a Sonna Golf function, as the app's public key.
+    private func call(_ name: String, _ body: [String: Any]) async throws -> Data {
+        var request = URLRequest(url: Self.server.appendingPathComponent("rest/v1/rpc/\(name)"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        request.setValue(Self.publicKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(Self.publicKey)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let data: Data, response: URLResponse
+        do {
+            (data, response) = try await send(request)
+        } catch is URLError {
+            throw RoundProblem.offline
+        }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw RoundProblem.server }
+        return data
+    }
+
+    /// The connected player's own rounds, newest first.
+    func rounds(key: String) async throws -> [MyRound] {
+        struct Answer: Decodable { var ok: Bool?; var error: String?; var rounds: [MyRound]? }
+        let answer = try JSONDecoder().decode(Answer.self, from: try await call("get_tracer_connection_rounds", ["p_key": key]))
+        if answer.ok == false { throw RoundProblem.refused(answer.error ?? "") }
+        return answer.rounds ?? []
+    }
+
+    /// A read-only pass for one of the connected player's rounds.
+    func pass(key: String, for round: MyRound) async throws -> RoundPass {
+        struct Answer: Decodable { var ok: Bool?; var error: String?; var token: String? }
+        let answer = try JSONDecoder().decode(Answer.self, from: try await call("link_tracer_connection_round",
+            ["p_key": key, "p_kind": round.kind, "p_round_id": round.round_id]))
+        guard answer.ok != false, let token = answer.token else { throw RoundProblem.refused(answer.error ?? "") }
+        return RoundPass(token: token, round: round.round_id.lowercased(), quick: round.kind == "quick" ? true : nil)
+    }
+
+    /// Lets the key go on the server too, so it no longer reads anything.
+    func revoke(key: String) async {
+        _ = try? await call("revoke_tracer_connection", ["p_key": key])
+    }
+
     /// The answer as Sonna Golf sends it.
     private struct Wire: Decodable {
         struct Event: Decodable { var name: String? }
@@ -259,6 +335,12 @@ final class RoundStore {
     private(set) var busy = false
     var problem: String?
 
+    /// The lasting connection to the player's Sonna Golf account: a read-only key that
+    /// lists their rounds. Kept in the keychain until they disconnect.
+    private(set) var connectionKey: String?
+    /// The connected player's rounds, as last read.
+    private(set) var myRounds: [MyRound] = []
+
     private static let cache = "linkedRound"
     private let client: RoundClient
 
@@ -275,12 +357,64 @@ final class RoundStore {
         #endif
         self.client = client
         pass = Keychain.read()
+        connectionKey = Keychain.readKey()
         if pass != nil, let data = UserDefaults.standard.data(forKey: Self.cache) {
             round = try? JSONDecoder().decode(SonnaRound.self, from: data)
         }
     }
 
     var isLinked: Bool { pass != nil }
+    var isConnected: Bool { connectionKey != nil }
+
+    /// The round to suggest: one being played now, else the latest.
+    var suggested: MyRound? { myRounds.first { $0.live == true } ?? myRounds.first }
+
+    /// Keeps a new connection key and reads the player's rounds with it.
+    func connect(key: String) async {
+        connectionKey = key
+        Keychain.writeKey(key)
+        await loadMyRounds()
+    }
+
+    /// Reads the connected player's rounds again. A key Sonna Golf no longer accepts is dropped.
+    func loadMyRounds() async {
+        guard let key = connectionKey else { return }
+        do {
+            myRounds = try await client.rounds(key: key)
+            problem = nil
+        } catch RoundProblem.refused {
+            connectionKey = nil
+            myRounds = []
+            Keychain.clearKey()
+            problem = "The connection to Sonna Golf has ended. Connect again to see your rounds."
+        } catch let trouble as RoundProblem {
+            problem = trouble.message
+        } catch {
+            problem = RoundProblem.server.message
+        }
+    }
+
+    /// Links one of the connected player's rounds.
+    func link(_ mine: MyRound) async -> SonnaRound? {
+        guard let key = connectionKey else { return nil }
+        do {
+            let new = try await client.pass(key: key, for: mine)
+            return await link(new)
+        } catch let trouble as RoundProblem {
+            problem = trouble.message
+        } catch {
+            problem = RoundProblem.server.message
+        }
+        return nil
+    }
+
+    /// Ends the connection here and on the server. A linked round stays linked.
+    func disconnect() {
+        if let key = connectionKey { Task { [client] in await client.revoke(key: key) } }
+        connectionKey = nil
+        myRounds = []
+        Keychain.clearKey()
+    }
 
     /// Links the round a pass points at. Nothing changes if Sonna Golf does not accept it.
     func link(_ new: RoundPass) async -> SonnaRound? {
@@ -355,6 +489,32 @@ private enum Keychain {
 
     static func clear() {
         SecItemDelete(query as CFDictionary)
+    }
+
+    private static let keyQuery: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "com.sonnagolf.tracer.round",
+        kSecAttrAccount as String: "connection",
+    ]
+
+    static func readKey() -> String? {
+        var item: CFTypeRef?
+        let find = keyQuery.merging([kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]) { $1 }
+        guard SecItemCopyMatching(find as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func writeKey(_ key: String) {
+        SecItemDelete(keyQuery as CFDictionary)
+        let item = keyQuery.merging([
+            kSecValueData as String: Data(key.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]) { $1 }
+        SecItemAdd(item as CFDictionary, nil)
+    }
+
+    static func clearKey() {
+        SecItemDelete(keyQuery as CFDictionary)
     }
 }
 

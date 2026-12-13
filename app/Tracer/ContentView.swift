@@ -12,27 +12,47 @@ struct ContentView: View {
     @State private var marking: MarkRequest?
     @State private var drawing: DrawRequest?
     @State private var rounds = RoundStore()
-    @State private var tab = AppTab.film
+    /// The hole in progress is open, rather than the start screen.
+    @State private var onHole = false
     @State private var choosing = false
+    @State private var showVideos = false
+    @State private var showCourse = false
     @State private var reel = ReelStore()
+    @State private var library = LibraryStore()
     @State private var access = Access()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.webAuthenticationSession) private var web
     @Environment(\.colorScheme) private var scheme
 
-    /// The start screen is always on forest, and the bar under it with it.
-    private var onHero: Bool { tab == .film && hole.shots.isEmpty && details.overlay.hole == nil }
+    /// The start screen is always on forest.
+    private var onHero: Bool { !(onHole && !hole.shots.isEmpty) }
 
     @ViewBuilder private var film: some View {
         if onHero {
             start
         } else {
-            HoleView(hole: hole, details: details, rounds: rounds, reel: reel) {
-                tab = .round
+            HoleView(hole: hole, details: details, rounds: rounds, reel: reel, library: library) {
+                onHole = false
             } sources: {
-                sources(record: details.isGroup
-                    ? "Record \(details.label(details.playing)), shot \(hole.nextShot(for: details.playing))"
-                    : "Record shot \(hole.nextShot(for: details.playing))")
+                nextShot
+            }
+        }
+    }
+
+    /// On the hole screen: the next shot, from the library first, as on the start screen.
+    private var nextShot: some View {
+        VStack(spacing: 8) {
+            PhotosPicker(selection: $picks, maxSelectionCount: 12, selectionBehavior: .ordered, matching: .videos, preferredItemEncoding: .current) {
+                Label(details.isGroup
+                      ? "Add \(details.label(details.playing)), shot \(hole.nextShot(for: details.playing))"
+                      : "Add the next shot", systemImage: "plus")
+            }
+            .buttonStyle(SonnaButtonStyle(variant: .signal))
+            HStack(spacing: 8) {
+                Button { showCamera = true } label: { Label("Record", systemImage: "video.fill") }
+                    .buttonStyle(SonnaButtonStyle(variant: .soft))
+                Button { showFiles = true } label: { Text("From Files") }
+                    .buttonStyle(SonnaButtonStyle(variant: .soft))
             }
         }
     }
@@ -43,34 +63,24 @@ struct ContentView: View {
             Sonna.paper.ignoresSafeArea()
             switch model.phase {
             case .idle:
-                VStack(spacing: 0) {
-                    Group {
-                        switch tab {
-                        case .film: film
-                        case .round:
-                            RoundLinkView(rounds: rounds, details: details, reel: reel, midHole: !hole.shots.isEmpty, embedded: true,
-                                          picked: { tab = .film }, players: { choosing = true },
-                                          playersSummary: details.playersSummary(round: rounds.round))
-                            .frame(maxWidth: Sonna.readable)
-                        case .videos:
-                            ReelView(reel: reel, round: rounds.round, details: details, embedded: true)
-                                .frame(maxWidth: Sonna.readable)
-                        }
-                    }
+                film
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    TabBar(tab: $tab)
-                }
-                .environment(\.colorScheme, onHero ? .dark : scheme)
-                .sheet(isPresented: $choosing) { PlayersView(details: details, hole: hole, round: rounds.round, made: reel.films.count) }
+                    .environment(\.colorScheme, onHero ? .dark : scheme)
+                    .sheet(isPresented: $choosing) { PlayersView(details: details, hole: hole, round: rounds.round, made: reel.films.count) }
+                    .sheet(isPresented: $showVideos) { LibraryView(library: library, reel: reel, round: rounds.round, details: details) }
+                    .sheet(isPresented: $showCourse) { DetailsView(details: details, round: rounds.round, rounds: rounds, midHole: !hole.shots.isEmpty) }
             case .working(let status): working(status)
             case .done(let analysis):
-                ResultView(analysis: analysis, details: details, hole: hole, note: model.lineNote, markMissed: $model.markMissed) {
+                ResultView(analysis: analysis, details: details, hole: hole, rounds: rounds, library: library, note: model.lineNote, markMissed: $model.markMissed) {
                     marking = MarkRequest(clip: analysis.input, start: analysis.traced ? analysis.impactSeconds : model.mark)
                 } draw: {
                     drawing = DrawRequest(clip: analysis.input, width: analysis.width, height: analysis.height,
                                           start: analysis.traced ? analysis.impactSeconds : model.mark,
                                           colour: details.colour(details.playing))
                 } again: {
+                    model.reset()
+                } kept: {
+                    onHole = true
                     model.reset()
                 }
             case .failed(let message): failed(message)
@@ -90,6 +100,7 @@ struct ContentView: View {
                 } keep: { analysis in
                     (try? await hole.keep(analysis, range: shotRange(analysis), details: details, whole: true)) != nil
                 }
+                onHole = true
                 return
             }
             model.loading()
@@ -127,11 +138,20 @@ struct ContentView: View {
         }
         .onOpenURL { link in
             // Sonna Golf hands a round over by opening sonnatracer://round?token=…
+            if let key = SonnaConnect.key(in: link) {
+                Task {
+                    await rounds.connect(key: key)
+                    await rounds.useSuggested(details: details, midHole: !hole.shots.isEmpty, replacing: rounds.round)
+                    showCourse = true
+                }
+                return
+            }
             guard let pass = RoundPass(link: link) else { return }
             take(pass)
         }
         .onChange(of: scenePhase) { _, phase in
             // Coming back from Sonna Golf, where a score may just have been entered.
+            if phase == .active, rounds.isConnected { Task { await rounds.loadMyRounds() } }
             guard phase == .active, rounds.isLinked, let last = rounds.round?.fetched, Date().timeIntervalSince(last) > 60 else { return }
             let before = rounds.round
             Task {
@@ -156,7 +176,7 @@ struct ContentView: View {
 
     /// Shows the link sheet and reads the round a pass stands for.
     private func take(_ pass: RoundPass) {
-        tab = .round
+        showCourse = true
         let before = rounds.round
         Task {
             if let round = await rounds.link(pass) {
@@ -165,17 +185,11 @@ struct ContentView: View {
         }
     }
 
-    /// Straight to Sonna Golf's round picker from the start screen.
+    /// Connects to Sonna Golf from the start screen, then shows what it filled in.
     private func connect() {
-        rounds.problem = nil
         Task {
-            switch await SonnaConnect.pick(with: web) {
-            case .picked(let pass): take(pass)
-            case .closed: break
-            case .failed:
-                rounds.problem = SonnaConnect.problem
-                tab = .round
-            }
+            await rounds.connectAndSuggest(with: web, details: details, midHole: !hole.shots.isEmpty)
+            if rounds.isConnected || rounds.problem != nil { showCourse = true }
         }
     }
 
@@ -252,7 +266,7 @@ struct ContentView: View {
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
                 // Ends just under the clip's own shot card, where the buttons begin.
-                .padding(.bottom, 234)
+                .padding(.bottom, 270)
                 .ignoresSafeArea(edges: .top)
 
             ways
@@ -261,53 +275,69 @@ struct ContentView: View {
         }
     }
 
-    /// The link to Sonna Golf, then the buttons that bring a clip in.
+    /// The round linked from Sonna Golf, or the way to link one; the hole in progress, if
+    /// there is one; then Trace, the one thing a first-time player needs.
     private var ways: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if rounds.round == nil {
-                Button { connect() } label: {
-                    HStack(spacing: 6) {
-                        Text("Scoring in Sonna Golf? Connect your round")
-                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
+            Button { if rounds.round == nil { connect() } else { showCourse = true } } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: rounds.round == nil ? "link" : "flag.fill").font(.system(size: 12, weight: .bold))
+                    Text(roundLine).lineLimit(1)
+                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
+                }
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Sonna.signal)
+                .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            if !hole.shots.isEmpty {
+                Button { onHole = true } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(details.overlay.hole.map { "Hole \($0) in progress" } ?? "A hole in progress")
+                                .font(.system(size: 16, weight: .bold))
+                            Text(hole.shots.count == 1 ? "1 shot so far" : "\(hole.shots.count) shots so far")
+                                .font(.system(size: 13, weight: .medium)).opacity(0.75)
+                        }
+                        Spacer()
+                        Text("Continue").font(.system(size: 15, weight: .bold))
+                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
                     }
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Sonna.signal)
-                    .frame(minHeight: 44)
+                    .foregroundStyle(Sonna.ink)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 60)
+                    .background(Sonna.paperSoft, in: RoundedRectangle(cornerRadius: 18))
                 }
                 .buttonStyle(.plain)
-            } else {
-                Text("Film from behind, keep the phone still and leave the sound on.")
-                    .sonnaBody()
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(minHeight: 44)
+                .padding(.bottom, 8)
             }
             PhotosPicker(selection: $picks, maxSelectionCount: 12, selectionBehavior: .ordered, matching: .videos, preferredItemEncoding: .current) {
-                Label("Play a hole: add all its clips", systemImage: "square.stack.fill")
+                Label("Trace a clip", systemImage: "scope")
             }
             .buttonStyle(SonnaButtonStyle(variant: .signal))
             .padding(.bottom, 8)
-            sources(record: "Record a shot")
+            HStack(spacing: 8) {
+                Button { showCamera = true } label: { Label("Record", systemImage: "video.fill") }
+                    .buttonStyle(SonnaButtonStyle(variant: .soft))
+                Button { showVideos = true } label: {
+                    Label(videoCount == 0 ? "Videos" : "Videos (\(videoCount))", systemImage: "film.stack")
+                }
+                .buttonStyle(SonnaButtonStyle(variant: .soft))
+            }
+            Button("Trace a clip from Files") { showFiles = true }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Sonna.inkMute)
+                .frame(maxWidth: .infinity, minHeight: 40)
         }
     }
 
-    /// The three ways a clip gets in: the camera, the photo library, a file.
-    private func sources(record: String) -> some View {
-        VStack(spacing: 8) {
-            Button { showCamera = true } label: {
-                Label(record, systemImage: "video.fill")
-            }
-            .buttonStyle(SonnaButtonStyle())
-            HStack(spacing: 8) {
-                PhotosPicker(selection: $picks, maxSelectionCount: 12, selectionBehavior: .ordered, matching: .videos, preferredItemEncoding: .current) {
-                    Text("From Photos")
-                }
-                .buttonStyle(SonnaButtonStyle(variant: .soft))
-                Button { showFiles = true } label: {
-                    Text("From Files")
-                }
-                .buttonStyle(SonnaButtonStyle(variant: .soft))
-            }
-        }
+    private var videoCount: Int { library.videos.count + reel.films.count }
+
+    /// "Saturday Roll Up · hole 7", or the offer to link a round.
+    private var roundLine: String {
+        guard let round = rounds.round else { return "Scoring in Sonna Golf? Connect your round" }
+        let name = !round.event.isEmpty ? round.event : !round.course.isEmpty ? round.course : "Your round"
+        return details.overlay.hole.map { "\(name) \u{00B7} hole \($0)" } ?? name
     }
 
     private func working(_ status: String) -> some View {
@@ -359,58 +389,5 @@ struct ContentView: View {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 12)
-    }
-}
-
-enum AppTab: CaseIterable {
-    case film, round, videos
-
-    var title: String {
-        switch self {
-        case .film: "Film"
-        case .round: "Round"
-        case .videos: "Videos"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .film: "video"
-        case .round: "flag"
-        case .videos: "film.stack"
-        }
-    }
-}
-
-/// The bar along the bottom, in the shape of Sonna Golf's: paper, a hairline on top,
-/// ink for the tab you are on.
-struct TabBar: View {
-    @Binding var tab: AppTab
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Rectangle().fill(Sonna.line).frame(height: 1)
-            HStack(spacing: 0) {
-                ForEach(AppTab.allCases, id: \.self) { item in
-                    let on = item == tab
-                    Button { tab = item } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: on ? item.symbol + ".fill" : item.symbol)
-                                .font(.system(size: 20, weight: on ? .semibold : .regular))
-                                .frame(height: 24)
-                            Text(item.title)
-                                .font(.system(size: 11, weight: on ? .bold : .medium))
-                        }
-                        .foregroundStyle(on ? Sonna.ink : Sonna.inkMute)
-                        .frame(maxWidth: .infinity, minHeight: 56)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-            .padding(.horizontal, 8)
-        }
-        .background(Sonna.paper.ignoresSafeArea(edges: [.bottom, .horizontal]))
     }
 }

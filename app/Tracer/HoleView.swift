@@ -10,8 +10,9 @@ struct HoleView<Sources: View>: View {
     @Bindable var details: ShotDetails
     let rounds: RoundStore
     let reel: ReelStore
-    /// Opens the linked Sonna Golf round.
-    let link: () -> Void
+    let library: LibraryStore
+    /// Back to the start screen. The hole stays as it is, to carry on later.
+    let home: () -> Void
     @ViewBuilder let sources: () -> Sources
     @State private var editing = false
     @State private var finishing = false
@@ -46,8 +47,21 @@ struct HoleView<Sources: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Hole video").sonnaLabel()
-                .padding(.top, 24)
+            HStack {
+                Button(action: home) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left").font(.system(size: 14, weight: .bold))
+                        Text("Home")
+                    }
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Sonna.ink)
+                    .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                Spacer()
+                Text("Hole video").sonnaLabel()
+            }
+            .padding(.top, 4)
             Text(title).sonnaDisplay()
                 .padding(.top, 10)
             Text(subtitle).sonnaBody()
@@ -65,12 +79,7 @@ struct HoleView<Sources: View>: View {
                     hole.move(from: from, to: to)
                 }
                 Button { editing = true } label: {
-                    SonnaRow(label: "Video details", value: details.summary, opens: true)
-                }
-                .buttonStyle(.plain)
-                .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Sonna.paper)
-                Button(action: link) {
-                    SonnaRow(label: "Sonna Golf round", value: rounds.round.map(RoundLinkView.score) ?? "Not linked", opens: true)
+                    SonnaRow(label: "Course and hole", value: rounds.round.map(RoundLinkView.score) ?? details.holeSummary, opens: true)
                 }
                 .buttonStyle(.plain)
                 .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Sonna.paper)
@@ -109,18 +118,18 @@ struct HoleView<Sources: View>: View {
                 Button { finishing = true } label: {
                     Label("Finish the hole", systemImage: "flag.fill")
                 }
-                .buttonStyle(SonnaButtonStyle(variant: .signal))
+                .buttonStyle(SonnaButtonStyle(variant: .primary))
                 .padding(.top, 8)
             }
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 12)
-        .sheet(isPresented: $editing) { DetailsView(details: details, round: rounds.round) }
+        .sheet(isPresented: $editing) { DetailsView(details: details, round: rounds.round, rounds: rounds, midHole: !hole.shots.isEmpty) }
         .sheet(isPresented: $choosing) { PlayersView(details: details, hole: hole, round: rounds.round, made: reel.films.count) }
         .sheet(isPresented: $finishing) {
             FinishHoleView(hole: hole, details: details, rounds: rounds, reel: reel) { finishing = false }
         }
-        .sheet(isPresented: $reeling) { ReelView(reel: reel, round: rounds.round, details: details) }
+        .sheet(isPresented: $reeling) { ReelView(reel: reel, round: rounds.round, details: details, library: library) }
         .sheet(item: $describing) { shot in
             ShotView(facts: Binding(
                 get: { hole.facts(shot.id) ?? ShotFacts(player: shot.player, shot: shot.shot, club: shot.club, toPin: shot.toPin, shotLength: shot.shotLength) },
@@ -286,6 +295,8 @@ struct HoleView<Sources: View>: View {
                         Task { @MainActor in exportProgress = max(exportProgress, done) }
                     }
                 }.value
+                await library.keep(url, kind: .shot, title: shot.club.isEmpty ? "Shot \(shot.shot)" : shot.club,
+                                   detail: details.overlay.hole.map { "Hole \($0)" } ?? details.overlay.course)
                 shotVideo = SharedClip(url: url)
             } catch {
                 shotFailed = true
