@@ -284,12 +284,21 @@ struct ContentView: View {
             // than that, and filling its width would push the golfer down behind the buttons.
             if geo.size.width > geo.size.height {
                 wideStart
-            } else if geo.size.width > geo.size.height * 0.6 {
+            } else if geo.size.width > geo.size.height * 0.6 || heroShows(in: geo) < 0.62 {
                 squareStart
             } else {
                 tallStart
             }
         }
+    }
+
+    /// How much of the clip, from the top, the tall layout would show above the cards. It
+    /// fills the width, so a wider screen (the closed iPhone Duo, with its tab bar at the
+    /// side) scales it up and the cards cover the golfer, leaving only sky.
+    private func heroShows(in geo: GeometryProxy) -> CGFloat {
+        let clip = geo.size.width * 1280.0 / 720.0
+        let room = geo.size.height + geo.safeAreaInsets.top - cardsHeight
+        return clip > 0 ? room / clip : 1
     }
 
     private var wideStart: some View {

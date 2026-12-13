@@ -41,6 +41,11 @@ Score your round in Sonna Golf and link it. There is nothing to type:
 - The full scorecard to close the round video
 Not scoring with Sonna Golf? Type the details in yourself. It works on its own too.
 
+HIGHLIGHTS AND CLIPS
+- Star your best shots as you go, and post them as one short highlights video.
+- Add clips that are not shots: the walk up, the celebration, the banter.
+- Trim each hole of the round video, drag them into order, and add the range or the 19th.
+
 FOR SOCIAL OR LONG FORM
 Film upright for Reels, Shorts and TikTok, or wide for YouTube. The line, the scores and the cards fit themselves to the shape of the clip.
 
@@ -80,6 +85,12 @@ the accent, Inter Tight throughout, Apple's iPhone frame, 9:41.
 | 5 | Like on TV | Yards count up. *Landings zoom in.* | Counting yardage and the landing circle |
 | 6 | Draw it yourself | Lost the ball? *Draw the line.* | Draw step 3 |
 | 7 | Round complete | Finish on *the full scorecard.* | The round scorecard over a shot from the round (the putt on 17) |
+| 8 | Highlights | Star your best. *Post the reel.* | Highlights with three starred shots |
+| 9 | Your round, your cut | Cut the round *your way.* | The round video editor: a trimmed range clip, hole 17, drinks at the 19th |
+
+For 1.2 (12) slides 2 and 3 were recaptured from the tabbed app (Trace, Round, Videos) and slides 8 and 9
+added. The build 9 set is kept in `old-1.2-build9/`. The demo round needs the app's own settings file
+copied into its container (`simctl spawn defaults` writes the simulator's shared domain, not the app's).
 
 Every frame and screen is real app output with made-up names and scores. For 1.2 the whole set was redone in blue: the engine frames re-rendered with the new overlay, the app screens captured from the restyled app (screenshots 263 to 265), the composer recoloured. Slides 1, 5 and 7 were redone for 1.0 with the Sonna Tracer logo: the drive by `camtrace film`, the scorecard by `camtrace scorecard --background` at the phone screen's shape. The video frames were
 rendered by the engine at the phone screen's own shape (clips cropped first with `crop.swift` /
@@ -93,9 +104,9 @@ images but not passed on. `compose.swift` reads it from `~/Developer/apple-desig
 Sonna Tracer draws a golf ball's flight onto a video and adds the hole, the club and the score. Everything runs on the device; no account is needed to use it.
 
 TO TRY IT
-1. Film tab: tap From Photos or From Files and pick a golf clip filmed from behind the player. The app finds the strike by its sound and draws the ball's flight. If it picks the wrong moment, scrub to the strike and show it. You can also draw the line by hand from the shot menu.
-2. Tap Finish the hole, enter the number of shots, and the hole video is made with the result card at the end. Share or save it.
-3. Videos tab: finished holes join into one round video that ends on the standings and the scorecard.
+1. Trace tab: tap From your photos or From Files and pick a golf clip filmed from behind the player. The app finds the strike by its sound and draws the ball's flight. If it picks the wrong moment, scrub to the strike and show it. You can also draw the line by hand from the shot menu.
+2. Pick several clips at once to film a hole, or open it from the Round tab. Tap Finish the hole, enter the number of shots, and the hole video is made with the result card at the end. Share or save it.
+3. Round tab: finished holes join into one round video that ends on the standings and the scorecard. Shots starred along the way make the highlights video. Everything made is kept in the Videos tab.
 
 SIGN-IN (OPTIONAL)
 Sign-in is only for Connect to Sonna Golf, our scoring app, which fills in the course, the hole and the scores. It opens Sonna Golf's sign-in page in Apple's secure web sheet, then lists the rounds of that account. The demo account above has a round with scores, so the hole and the scores appear on the video once a round is picked. Everything else works without signing in.
@@ -107,13 +118,16 @@ The app uses the camera and microphone to film shots, and the photo library to s
 
 ## What's New (1.2)
 
-A fresh look. Same great shots.
+A fresh look, and more ways to tell the story of your round.
 
-Sonna Tracer has a new visual identity as part of the growing Sonna family. A new icon, a fresh blue colour palette and a refreshed look throughout.
+- Three tabs, Trace, Round and Videos, so you are always one tap from home.
+- Highlights: star your best shots as you play, then post them as one short video.
+- Clips that are not shots: add the walk up, the celebration or the banter to a hole.
+- Your round, your cut: trim each hole, drag them into order, and add the range or the 19th.
+- Type the course in yourself, or fill it all from your Sonna Golf round.
+- A new icon and a fresh blue look, as part of the Sonna family.
 
-Good shots still deserve an audience.
-
-Go on. Show the group chat.
+Good shots still deserve an audience. Go on. Show the group chat.
 
 ## What's New (build 0.1 (3))
 
