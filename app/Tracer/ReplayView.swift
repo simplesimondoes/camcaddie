@@ -256,6 +256,9 @@ struct ResultView: View {
     var note: String? = nil
     /// Set when a strike marked by hand found no ball: said once, then cleared.
     @Binding var markMissed: Bool
+    /// Started from the Hole tab: Save adds the shot to the hole, and a video of it on its
+    /// own is the second choice. Started anywhere else it is the other way round.
+    var forHole = false
     /// Opens the clip so the strike can be marked by hand.
     let mark: () -> Void
     /// Opens the clip so the line can be drawn by hand.
@@ -264,7 +267,6 @@ struct ResultView: View {
     /// Called once the shot is in the hole, so the hole screen can offer the next one.
     var kept: () -> Void = {}
     @State private var replay: ReplayPlayer?
-    @State private var saving = false
     /// Set when the shot was saved on its own: closing the share sheet goes back home.
     @State private var savedAlone = false
     /// Off when the line is left off a traced shot.
@@ -290,6 +292,23 @@ struct ResultView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            HStack {
+                Button(action: again) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "xmark").font(.sonna(14, .bold))
+                        Text("Close")
+                    }
+                    .font(.sonna(15, .bold))
+                    .foregroundStyle(Sonna.ink)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(exporting || adding)
+                .accessibilityLabel("Close without saving")
+                Spacer()
+                Text(forHole ? holeTitleShort : "Single shot").sonnaLabel()
+            }
             ZStack {
                 if let replay {
                     PlayerLayerView(player: replay.player)
@@ -347,20 +366,31 @@ struct ResultView: View {
             }
             .padding(.top, 10)
 
-            Button { saving = true } label: {
-                if adding || exporting {
-                    HStack(spacing: 8) { ProgressView().tint(Sonna.signalInk); Text(adding ? "Adding to the hole" : "Preparing the video") }
+            // The likely choice is one tap; the other sits right under it, never behind a sheet.
+            Button { forHole ? keep() : export() } label: {
+                if forHole ? adding : exporting {
+                    HStack(spacing: 8) { ProgressView().tint(Sonna.signalInk); Text(forHole ? "Adding to the hole" : "Preparing the video") }
+                } else if forHole {
+                    Label(holeTitle, systemImage: "flag.fill").lineLimit(1).minimumScaleFactor(0.8)
                 } else {
-                    Text("Save")
+                    Label("Save and share", systemImage: "square.and.arrow.up")
                 }
             }
             .buttonStyle(SonnaButtonStyle(variant: .signal))
             .disabled(exporting || adding)
             .padding(.top, 12)
-            Button(hole.shots.isEmpty ? "Discard and go back" : "Discard this clip", action: again)
-                .buttonStyle(SonnaButtonStyle(variant: .quiet))
-                .disabled(exporting || adding)
-                .padding(.top, 4)
+            Button { forHole ? export() : keep() } label: {
+                if forHole ? exporting : adding {
+                    HStack(spacing: 8) { ProgressView().tint(Sonna.ink); Text(forHole ? "Preparing the video" : "Adding to the hole") }
+                } else if forHole {
+                    Label("Save just this shot", systemImage: "square.and.arrow.up")
+                } else {
+                    Label(holeTitle, systemImage: "flag").lineLimit(1).minimumScaleFactor(0.8)
+                }
+            }
+            .buttonStyle(SonnaButtonStyle(variant: .soft))
+            .disabled(exporting || adding)
+            .padding(.top, 8)
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 12)
@@ -376,10 +406,6 @@ struct ResultView: View {
         .onDisappear { replay?.stop() }
         .sheet(item: $shared, onDismiss: { if savedAlone { again() } }) { clip in ActivityView(url: clip.url) }
         .sheet(isPresented: $editing) { DetailsView(details: details, round: rounds.round, rounds: rounds) }
-        .sheet(isPresented: $saving) {
-            SaveChoices(hole: hole, details: details, single: { saving = false; export() }, add: { saving = false; keep() })
-                .presentationDetents([.height(details.isGroup ? 330 : 310)])
-        }
         .sheet(isPresented: $describing) {
             ShotView(facts: $details.facts, details: details) { hole.nextShot(for: $0) }
         }
@@ -465,6 +491,19 @@ struct ResultView: View {
         .background(Sonna.paper.ignoresSafeArea())
     }
 
+    private var number: Int { details.overlay.shot ?? hole.nextShot(for: details.playing) }
+
+    /// "Add to hole 7 as shot 3", or "Start a video of hole 7" for the hole's first shot.
+    private var holeTitle: String {
+        let name = details.overlay.hole.map { "hole \($0)" } ?? "the hole"
+        if details.isGroup { return "Add to \(name): \(details.label(details.playing)), shot \(number)" }
+        return hole.shots.isEmpty ? "Start a video of \(name)" : "Add to \(name) as shot \(number)"
+    }
+
+    private var holeTitleShort: String {
+        (details.overlay.hole.map { "Hole \($0)" } ?? "Hole video") + " \u{00B7} shot \(number)"
+    }
+
     private var courseSummary: String {
         let summary = details.holeSummary
         if summary == "Add", let round = rounds.round { return round.event.isEmpty ? round.course : round.event }
@@ -515,67 +554,5 @@ struct ResultView: View {
             }
             exporting = false
         }
-    }
-}
-
-/// What Save does with a traced shot: a video of its own now, or a shot in the hole
-/// video. Both are kept in Videos.
-private struct SaveChoices: View {
-    let hole: HoleStore
-    let details: ShotDetails
-    let single: () -> Void
-    let add: () -> Void
-
-    private var number: Int { details.overlay.shot ?? hole.nextShot(for: details.playing) }
-
-    private var holeTitle: String {
-        let name = details.overlay.hole.map { "hole \($0)" } ?? "the hole"
-        if details.isGroup { return "Add to \(name): \(details.label(details.playing)), shot \(number)" }
-        return hole.shots.isEmpty ? "Start a video of \(name)" : "Add to \(name) as shot \(number)"
-    }
-
-    private var holeDetail: String {
-        if hole.shots.isEmpty { return "Then add the hole's other shots, and finish it into one video with the score." }
-        return hole.shots.count == 1 ? "1 shot in it so far. Finish the hole when the last one is in." : "\(hole.shots.count) shots in it so far. Finish the hole when the last one is in."
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Save as").sonnaLabel()
-                .padding(.top, 24)
-            choice("Just this shot", "A video of this shot on its own, to save to Photos or show the group chat.", icon: "square.and.arrow.up", action: single)
-            choice(holeTitle, holeDetail, icon: "flag", action: add)
-            Text("A shot saved on its own, and a hole once finished, is kept in Videos.")
-                .font(.sonna(13, .medium))
-                .foregroundStyle(Sonna.inkMute)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 20)
-        .background(Sonna.paper.ignoresSafeArea())
-    }
-
-    private func choice(_ title: String, _ detail: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(alignment: .top, spacing: 14) {
-                Image(systemName: icon)
-                    .font(.sonna(17, .semibold))
-                    .foregroundStyle(Sonna.signalInk)
-                    .frame(width: 36, height: 36)
-                    .background(Sonna.signal, in: Circle())
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.sonna(16, .bold)).foregroundStyle(Sonna.ink)
-                    Text(detail).font(.sonna(13, .medium)).foregroundStyle(Sonna.inkMute)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.sonna(13, .bold)).foregroundStyle(Sonna.inkMute)
-                    .padding(.top, 10)
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Sonna.paperSoft, in: RoundedRectangle(cornerRadius: 16))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }

@@ -11,9 +11,8 @@ struct HoleView<Sources: View>: View {
     let rounds: RoundStore
     let reel: ReelStore
     let library: LibraryStore
-    /// Back to the start screen. The hole stays as it is, to carry on later.
-    let home: () -> Void
     @ViewBuilder let sources: () -> Sources
+    @State private var clearing = false
     @State private var editing = false
     @State private var finishing = false
     @State private var choosing = false
@@ -48,24 +47,26 @@ struct HoleView<Sources: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Button(action: home) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left").font(.sonna(14, .bold))
-                        Text("Home")
-                    }
-                    .font(.sonna(15, .bold))
-                    .foregroundStyle(Sonna.ink)
-                    .frame(minHeight: 44)
-                }
-                .buttonStyle(.plain)
-                Spacer()
                 Text("Hole video").sonnaLabel()
+                Spacer()
+                if !hole.shots.isEmpty {
+                    Button("Clear the hole") { clearing = true }
+                        .font(.sonna(14, .semibold))
+                        .foregroundStyle(Sonna.inkMute)
+                        .frame(minHeight: 44)
+                }
             }
+            .frame(minHeight: 44)
             .padding(.top, 4)
             Text(title).sonnaDisplay()
-                .padding(.top, 10)
+                .padding(.top, 6)
             Text(subtitle).sonnaBody()
                 .padding(.top, 8)
+            if hole.shots.isEmpty {
+                Text("Add each shot as you play the hole. Finish it to get one video with the score on the end.")
+                    .sonnaBody()
+                    .padding(.top, 14)
+            }
 
             // A list, so a shot can be held and dragged to another place in the order.
             List {
@@ -124,6 +125,14 @@ struct HoleView<Sources: View>: View {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 12)
+        .confirmationDialog("Clear this hole?", isPresented: $clearing, titleVisibility: .visible) {
+            Button("Clear \(hole.shots.count == 1 ? "1 shot" : "\(hole.shots.count) shots")", role: .destructive) {
+                hole.clear()
+                details.overlay.shot = hole.nextShot(for: details.playing)
+            }
+        } message: {
+            Text("The shots come out of this hole video. Videos you already saved stay in Videos.")
+        }
         .sheet(isPresented: $editing) { DetailsView(details: details, round: rounds.round, rounds: rounds, midHole: !hole.shots.isEmpty) }
         .sheet(isPresented: $choosing) { PlayersView(details: details, hole: hole, round: rounds.round, made: reel.films.count) }
         .sheet(isPresented: $finishing) {

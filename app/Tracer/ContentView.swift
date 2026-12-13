@@ -12,31 +12,42 @@ struct ContentView: View {
     @State private var marking: MarkRequest?
     @State private var drawing: DrawRequest?
     @State private var rounds = RoundStore()
-    /// The hole in progress is open, rather than the start screen.
-    @State private var onHole = false
+    /// Which of the three places is open. A trace started from the Hole tab goes into the
+    /// hole; from anywhere else it is a shot of its own. Switching never loses anything.
+    @State private var tab = AppTab.shot
     @State private var choosing = false
-    @State private var showVideos = false
     @State private var showCourse = false
     @State private var reel = ReelStore()
     @State private var library = LibraryStore()
     @State private var access = Access()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.webAuthenticationSession) private var web
-    @Environment(\.colorScheme) private var scheme
 
-    /// The start screen is always on deep blue.
-    private var onHero: Bool { !(onHole && !hole.shots.isEmpty) }
+    enum AppTab: Hashable { case shot, hole, videos }
 
-    @ViewBuilder private var film: some View {
-        if onHero {
+    private var tabs: some View {
+        TabView(selection: $tab) {
+            // The start screen is always on deep blue.
             start
-        } else {
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .environment(\.colorScheme, .dark)
+                .toolbarBackground(Sonna.deep, for: .tabBar)
+                .toolbarColorScheme(.dark, for: .tabBar)
+                .tabItem { Label("Shot", systemImage: "scope") }
+                .tag(AppTab.shot)
             HoleView(hole: hole, details: details, rounds: rounds, reel: reel, library: library) {
-                onHole = false
-            } sources: {
                 nextShot
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Sonna.paper.ignoresSafeArea())
+            .tabItem { Label("Hole", systemImage: "flag.fill") }
+            .badge(hole.shots.count)
+            .tag(AppTab.hole)
+            LibraryView(library: library, reel: reel, round: rounds.round, details: details, docked: true)
+                .tabItem { Label("Videos", systemImage: "film.stack") }
+                .tag(AppTab.videos)
         }
+        .tint(Sonna.signalText)
     }
 
     /// On the hole screen: the next shot, from the library first, as on the start screen.
@@ -45,13 +56,13 @@ struct ContentView: View {
             PhotosPicker(selection: $picks, maxSelectionCount: 12, selectionBehavior: .ordered, matching: .videos, preferredItemEncoding: .current) {
                 Label(details.isGroup
                       ? "Add \(details.label(details.playing)), shot \(hole.nextShot(for: details.playing))"
-                      : "Add the next shot", systemImage: "plus")
+                      : hole.shots.isEmpty ? "Add the first shot" : "Add the next shot", systemImage: "plus")
             }
             .buttonStyle(SonnaButtonStyle(variant: .signal))
             HStack(spacing: 8) {
                 Button { showCamera = true } label: { Label("Record", systemImage: "video.fill") }
                     .buttonStyle(SonnaButtonStyle(variant: .soft))
-                Button { showFiles = true } label: { Text("From Files") }
+                Button { showFiles = true } label: { Label("From Files", systemImage: "folder") }
                     .buttonStyle(SonnaButtonStyle(variant: .soft))
             }
         }
@@ -60,30 +71,33 @@ struct ContentView: View {
     var body: some View {
         @Bindable var model = model
         ZStack {
-            Sonna.paper.ignoresSafeArea()
-            switch model.phase {
-            case .idle:
-                film
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .environment(\.colorScheme, onHero ? .dark : scheme)
-                    .sheet(isPresented: $choosing) { PlayersView(details: details, hole: hole, round: rounds.round, made: reel.films.count) }
-                    .sheet(isPresented: $showVideos) { LibraryView(library: library, reel: reel, round: rounds.round, details: details) }
-                    .sheet(isPresented: $showCourse) { DetailsView(details: details, round: rounds.round, rounds: rounds, midHole: !hole.shots.isEmpty) }
-            case .working(let status): working(status)
-            case .done(let analysis):
-                ResultView(analysis: analysis, details: details, hole: hole, rounds: rounds, library: library, note: model.lineNote, markMissed: $model.markMissed) {
-                    marking = MarkRequest(clip: analysis.input, start: analysis.traced ? analysis.impactSeconds : model.mark)
-                } draw: {
-                    drawing = DrawRequest(clip: analysis.input, width: analysis.width, height: analysis.height,
-                                          start: analysis.traced ? analysis.impactSeconds : model.mark,
-                                          colour: details.colour(details.playing))
-                } again: {
-                    model.reset()
-                } kept: {
-                    onHole = true
-                    model.reset()
+            tabs
+                .accessibilityHidden(!isIdle)
+                .sheet(isPresented: $choosing) { PlayersView(details: details, hole: hole, round: rounds.round, made: reel.films.count) }
+                .sheet(isPresented: $showCourse) { DetailsView(details: details, round: rounds.round, rounds: rounds, midHole: !hole.shots.isEmpty) }
+            if !isIdle {
+                // Tracing covers the tabs. Close or Save puts you back where you started.
+                ZStack {
+                    Sonna.paper.ignoresSafeArea()
+                    switch model.phase {
+                    case .idle: EmptyView()
+                    case .working(let status): working(status)
+                    case .done(let analysis):
+                        ResultView(analysis: analysis, details: details, hole: hole, rounds: rounds, library: library, note: model.lineNote, markMissed: $model.markMissed, forHole: tab == .hole) {
+                            marking = MarkRequest(clip: analysis.input, start: analysis.traced ? analysis.impactSeconds : model.mark)
+                        } draw: {
+                            drawing = DrawRequest(clip: analysis.input, width: analysis.width, height: analysis.height,
+                                                  start: analysis.traced ? analysis.impactSeconds : model.mark,
+                                                  colour: details.colour(details.playing))
+                        } again: {
+                            model.reset()
+                        } kept: {
+                            tab = .hole
+                            model.reset()
+                        }
+                    case .failed(let message): failed(message)
+                    }
                 }
-            case .failed(let message): failed(message)
             }
         }
         .tint(Sonna.ink)
@@ -95,19 +109,22 @@ struct ContentView: View {
             picks = []
             if items.count > 1 {
                 // A whole hole at once: each clip is traced and goes straight in, in the order picked.
+                tab = .hole
                 model.traceAll(count: items.count) { index in
                     try? await items[index].loadTransferable(type: PickedClip.self)?.url
                 } keep: { analysis in
                     (try? await hole.keep(analysis, range: shotRange(analysis), details: details, whole: true)) != nil
                 }
-                onHole = true
                 return
             }
             model.loading()
             Task {
                 if let clip = try? await item.loadTransferable(type: PickedClip.self) {
+                    // Cancelled while it loaded: nothing to trace.
+                    guard isWorking else { try? FileManager.default.removeItem(at: clip.url); return }
                     model.trace(clip.url)
                 } else {
+                    guard isWorking else { return }
                     model.phase = .failed("That clip could not be loaded from your library.")
                 }
             }
@@ -168,6 +185,10 @@ struct ContentView: View {
                 model.phase = .failed("That file could not be opened.")
             }
         }
+    }
+
+    private var isIdle: Bool {
+        if case .idle = model.phase { true } else { false }
     }
 
     private var isWorking: Bool {
@@ -291,7 +312,7 @@ struct ContentView: View {
             }
             .buttonStyle(.plain)
             if !hole.shots.isEmpty {
-                Button { onHole = true } label: {
+                Button { tab = .hole } label: {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(details.overlay.hole.map { "Hole \($0) in progress" } ?? "A hole in progress")
@@ -319,19 +340,11 @@ struct ContentView: View {
             HStack(spacing: 8) {
                 Button { showCamera = true } label: { Label("Record", systemImage: "video.fill") }
                     .buttonStyle(SonnaButtonStyle(variant: .soft))
-                Button { showVideos = true } label: {
-                    Label(videoCount == 0 ? "Videos" : "Videos (\(videoCount))", systemImage: "film.stack")
-                }
-                .buttonStyle(SonnaButtonStyle(variant: .soft))
+                Button { showFiles = true } label: { Label("From Files", systemImage: "folder") }
+                    .buttonStyle(SonnaButtonStyle(variant: .soft))
             }
-            Button("Trace a clip from Files") { showFiles = true }
-                .font(.sonna(13, .semibold))
-                .foregroundStyle(Sonna.inkMute)
-                .frame(maxWidth: .infinity, minHeight: 40)
         }
     }
-
-    private var videoCount: Int { library.videos.count + reel.films.count }
 
     /// "Saturday Roll Up · hole 7", or the offer to link a round.
     private var roundLine: String {
@@ -342,6 +355,23 @@ struct ContentView: View {
 
     private func working(_ status: String) -> some View {
         VStack(spacing: 0) {
+            // Always a way out. A batch has its own: Stop here keeps what is already in.
+            if !model.batching {
+                HStack {
+                    Button { model.reset() } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "xmark").font(.sonna(14, .bold))
+                            Text("Cancel")
+                        }
+                        .font(.sonna(15, .bold))
+                        .foregroundStyle(Sonna.ink)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Spacer()
+                }
+            }
             Spacer()
             VStack(spacing: 14) {
                 ProgressView().controlSize(.large).tint(Sonna.ink)

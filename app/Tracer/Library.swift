@@ -69,6 +69,8 @@ struct LibraryView: View {
     let reel: ReelStore
     let round: SonnaRound?
     let details: ShotDetails
+    /// In the tab bar rather than a sheet: nothing to close.
+    var docked = false
     @Environment(\.dismiss) private var dismiss
     @Environment(Access.self) private var access
     @State private var filter = Filter.all
@@ -151,7 +153,9 @@ struct LibraryView: View {
             .navigationTitle("Videos")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.bold) }
+                if !docked {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.bold) }
+                }
             }
             .navigationDestination(isPresented: $making) {
                 ReelView(reel: reel, round: round, details: details, library: library, embedded: true)
