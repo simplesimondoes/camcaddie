@@ -222,7 +222,7 @@ extension DetailsView {
             if let linked = rounds.round {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(!linked.event.isEmpty ? linked.event : !linked.course.isEmpty ? linked.course : "Your round").fontWeight(.bold)
-                    Text(RoundLinkView.score(linked)).font(.subheadline).foregroundStyle(Sonna.inkMute)
+                    Text(RoundLinkView.score(linked)).font(.sonna(15)).foregroundStyle(Sonna.inkMute)
                 }
                 if let next = linked.nextHole, details.overlay.hole != next, !midHole {
                     Button {
@@ -250,7 +250,7 @@ extension DetailsView {
                 .disabled(rounds.busy)
             }
             if let problem = rounds.problem {
-                Text(problem).font(.footnote).foregroundStyle(Sonna.inkMute)
+                Text(problem).font(.sonna(13)).foregroundStyle(Sonna.inkMute)
             }
         } header: {
             Text("From Sonna Golf")
@@ -276,11 +276,11 @@ extension DetailsView {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(mine.title).foregroundStyle(Sonna.ink)
-                                Text(mine.detail).font(.footnote).foregroundStyle(Sonna.inkMute)
+                                Text(mine.detail).font(.sonna(13)).foregroundStyle(Sonna.inkMute)
                             }
                             Spacer()
                             if mine.live == true {
-                                Text("Live").font(.caption.weight(.heavy)).foregroundStyle(Sonna.signalInk)
+                                Text("Live").font(.sonna(12, .heavy)).foregroundStyle(Sonna.signalInk)
                                     .padding(.horizontal, 8).padding(.vertical, 3).background(Sonna.signal, in: Capsule())
                             }
                         }

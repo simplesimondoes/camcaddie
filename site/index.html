@@ -6,13 +6,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Free golf shot tracer app for iPhone | Sonna Tracer</title>
 <meta name="description" content="Free golf shot tracer app for iPhone. Add a ball tracer to your golf videos with the hole, club and score on screen, for TikTok, Instagram Reels, YouTube Shorts and full rounds.">
-<meta name="theme-color" content="#0A1F16">
+<meta name="theme-color" content="#142D49">
 <link rel="canonical" href="https://sonnatracer.com/">
-<link rel="icon" type="image/png" href="assets/icon-64.png">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="assets/icon-64.png" sizes="64x64">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Sonna Tracer">
-<meta property="og:title" content="Trace the shot. Post the hole.">
+<meta property="og:title" content="Good shots deserve an audience.">
 <meta property="og:description" content="A golf shot tracer app for iPhone: the ball's flight drawn on your videos, with the hole, the club and your score written on.">
 <meta property="og:url" content="https://sonnatracer.com/">
 <meta property="og:image" content="https://sonnatracer.com/assets/og.jpg">
@@ -26,27 +28,8 @@
 <!-- ld:end -->
 <link rel="preload" href="assets/fonts/InterTight-ExtraBold.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="assets/hero-poster.webp?v=3" as="image">
+<link rel="stylesheet" href="assets/brand.css">
 <style>
-@font-face { font-family: "Inter Tight"; font-weight: 500; font-display: swap; src: url("assets/fonts/InterTight-Medium.ttf") format("truetype"); }
-@font-face { font-family: "Inter Tight"; font-weight: 700; font-display: swap; src: url("assets/fonts/InterTight-Bold.ttf") format("truetype"); }
-@font-face { font-family: "Inter Tight"; font-weight: 800; font-display: swap; src: url("assets/fonts/InterTight-ExtraBold.ttf") format("truetype"); }
-
-:root {
-  --paper: #ffffff;
-  --soft: #f4f6f7;
-  --line: #e3e7ea;
-  --ink: #0e1f1a;
-  --ink-soft: #2c3e36;
-  --mute: #54635b;
-  --signal: #bbf132;
-  --signal-ink: #0a1f16;
-  --forest: #0a1f16;
-  --forest-2: #123226;
-  --forest-line: #24493a;
-  --cream: #faf7ef;
-  --cream-mute: #a5b5a1;
-  --wrap: 1120px;
-}
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
 body {
@@ -55,7 +38,7 @@ body {
   font-weight: 500;
   font-size: 17px;
   line-height: 1.5;
-  color: var(--ink-soft);
+  color: var(--ink);
   background: var(--paper);
   -webkit-font-smoothing: antialiased;
 }
@@ -76,37 +59,37 @@ h3 { font-size: 20px; font-weight: 800; letter-spacing: -0.015em; color: var(--i
 .lede { font-size: 19px; max-width: 34em; margin-top: 16px; }
 section { padding: 96px 0; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-:focus-visible { outline: 3px solid var(--signal); outline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.dark :focus-visible, footer :focus-visible { outline-color: var(--electric); }
 
-/* The hero and the closing call: forest, like the video overlays. */
-.dark { background: var(--forest); color: var(--cream-mute); }
-.dark h1, .dark h2, .dark h3 { color: var(--cream); }
-.dark .label { color: var(--signal); }
+/* The hero: deep blue. */
+.dark { background: var(--deep); color: var(--ice-mute); }
+.dark h1, .dark h2, .dark h3 { color: var(--ice); }
+.dark .label { color: var(--electric); }
 
 header.top { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
-.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--cream); font-weight: 800; letter-spacing: 0.08em; font-size: 14px; }
-.brand img { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--forest-line); }
 .pill {
   display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px;
   border-radius: 999px; font: inherit; font-weight: 700; font-size: 15px; text-decoration: none; cursor: pointer; border: 0;
   background: var(--signal); color: var(--signal-ink); white-space: nowrap;
   transition: transform 0.15s ease-out, background 0.15s ease-out;
 }
-.pill:hover { background: #c8f953; }
+.pill:hover { background: var(--signal-hover); }
 .pill:active { transform: scale(0.97); }
-.pill.ghost { background: transparent; color: var(--cream); border: 1px solid var(--forest-line); }
-.pill.ghost:hover { background: var(--forest-2); }
+.pill.ghost { background: transparent; color: var(--ice); border: 1px solid var(--slate); }
+.pill.ghost:hover { background: var(--deep-2); }
 .pill.ink { background: var(--ink); color: var(--paper); }
-.pill.ink:hover { background: #1a332b; }
+.pill.ink:hover { background: var(--deep-2); }
 
 .hero { padding: 0 0 88px; overflow: hidden; }
 .hero-grid { display: grid; grid-template-columns: 1fr; gap: 48px; align-items: center; padding-top: 32px; }
 h1 {
-  font-size: clamp(42px, 11.4vw, 78px); font-weight: 800; line-height: 0.95; letter-spacing: -0.04em; white-space: nowrap;
+  font-size: clamp(40px, 9.6vw, 72px); font-weight: 800; line-height: 0.98; letter-spacing: -0.04em; text-wrap: balance;
 }
-h1 em { font-style: normal; color: var(--signal); }
+h1 em { font-style: normal; color: var(--electric); }
 h1 .label { display: block; margin-bottom: 14px; line-height: 1.5; white-space: normal; }
-.hero .lede { color: #d6e0d0; }
+.strap { margin-top: 18px; font-size: clamp(19px, 2.2vw, 23px); font-weight: 700; letter-spacing: -0.01em; color: var(--ice); }
+.hero .lede { color: var(--ice-soft); }
 
 .get { margin-top: 28px; }
 .pill.big { min-height: 56px; padding: 0 30px; font-size: 17px; }
@@ -114,28 +97,28 @@ h1 .label { display: block; margin-bottom: 14px; line-height: 1.5; white-space: 
 .store:hover { transform: scale(1.04); }
 .store:active { transform: scale(0.97); }
 .store svg { display: block; }
-.fine { font-size: 13.5px; margin-top: 12px; color: var(--cream-mute); }
+.fine { font-size: 13.5px; margin-top: 12px; color: var(--ice-mute); }
 .fine a { text-underline-offset: 3px; }
 
-.facts { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 28px 0 0; padding: 0; list-style: none; font-size: 14.5px; font-weight: 700; color: var(--cream); }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 28px 0 0; padding: 0; list-style: none; font-size: 14.5px; font-weight: 700; color: var(--ice); }
 .facts li { display: flex; align-items: center; gap: 8px; }
-.facts li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--signal); }
+.facts li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--electric); }
 
 .phone {
   position: relative; width: min(310px, 76vw); margin: 0 auto; aspect-ratio: 9 / 16;
-  border-radius: 44px; padding: 9px; background: #06140e; border: 1px solid var(--forest-line);
-  box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.7), 0 0 120px -20px rgba(187, 241, 50, 0.28);
+  border-radius: 44px; padding: 9px; background: var(--deep-3); border: 1px solid var(--deep-line);
+  box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.7), 0 0 120px -20px rgba(96, 185, 255, 0.28);
 }
-.phone video { width: 100%; height: 100%; object-fit: cover; border-radius: 36px; background: #06140e; }
+.phone video { width: 100%; height: 100%; object-fit: cover; border-radius: 36px; background: var(--deep-3); }
 .stage { position: relative; }
-.caption { text-align: center; font-size: 13.5px; margin-top: 16px; color: var(--cream-mute); }
+.caption { text-align: center; font-size: 13.5px; margin-top: 16px; color: var(--ice-mute); }
 
 /* How it works */
 .steps { display: grid; grid-template-columns: 1fr; gap: 56px; margin-top: 56px; counter-reset: step; }
 .step { counter-increment: step; }
 .shot {
   width: min(250px, 70vw); border-radius: 34px; border: 1px solid var(--line); overflow: hidden;
-  box-shadow: 0 30px 60px -36px rgba(14, 31, 26, 0.35); background: var(--paper);
+  box-shadow: 0 30px 60px -36px rgba(20, 45, 73, 0.35); background: var(--paper);
 }
 .shot img { width: 100%; height: auto; }
 /* A photograph in the same frame: cut to the app screens' shape, keeping the phone on the left. */
@@ -152,14 +135,14 @@ h1 .label { display: block; margin-bottom: 14px; line-height: 1.5; white-space: 
 .frames { display: grid; grid-auto-flow: column; grid-auto-columns: min(64vw, 260px); gap: 16px; margin-top: 48px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 0 24px 12px; scrollbar-width: none; }
 .frames::-webkit-scrollbar { display: none; }
 .frame { scroll-snap-align: center; }
-.frame img { width: 100%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 22px; background: var(--forest); }
+.frame img { width: 100%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 22px; background: var(--deep); }
 .frame h3 { font-size: 17px; margin-top: 16px; }
 .frame p { font-size: 15px; margin-top: 4px; }
 
 /* Short or long */
 .wides { display: grid; grid-template-columns: 1fr; gap: 24px; margin-top: 40px; }
 .wides figure { margin: 0; }
-.wides img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 18px; background: var(--forest); }
+.wides img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 18px; background: var(--deep); }
 .wides figcaption { font-size: 15px; color: var(--mute); margin-top: 10px; }
 .formats { display: grid; grid-template-columns: 1fr; gap: 0; margin-top: 48px; border-top: 1px solid var(--line); }
 .formats > div { padding: 28px 0; border-bottom: 1px solid var(--line); }
@@ -171,14 +154,14 @@ h1 .label { display: block; margin-bottom: 14px; line-height: 1.5; white-space: 
 .auto li { position: relative; padding: 13px 0 13px 32px; border-bottom: 1px solid var(--line); color: var(--ink); font-weight: 700; font-size: 16.5px; }
 .auto li::before { content: ""; position: absolute; left: 2px; top: 19px; width: 16px; height: 16px; border-radius: 50%; background: var(--signal); }
 .aside { font-size: 15.5px; margin-top: 20px; max-width: 34em; }
-.soft .auto, .soft .auto li { border-color: #d9dfe3; }
+.soft .auto, .soft .auto li { border-color: var(--line-soft); }
 .guides { max-width: 760px; margin-top: 56px; }
 .guides a { display: block; padding: 18px 0; border-bottom: 1px solid var(--line); font-weight: 800; font-size: 18px; color: var(--ink); text-decoration: none; letter-spacing: -0.01em; }
 .guides a:first-of-type { border-top: 1px solid var(--line); margin-top: 14px; }
-.guides a:hover { text-decoration: underline; text-decoration-color: var(--signal); text-decoration-thickness: 3px; text-underline-offset: 4px; }
+.guides a:hover { text-decoration: underline; text-decoration-color: var(--link); text-decoration-thickness: 3px; text-underline-offset: 4px; }
 .pair { display: grid; grid-template-columns: 1fr; gap: 48px; align-items: center; }
 .pair .shot { margin: 0 auto; }
-.text-link { display: inline-block; margin-top: 24px; font-weight: 800; color: var(--ink); text-underline-offset: 4px; text-decoration-color: var(--signal); text-decoration-thickness: 3px; }
+.text-link { display: inline-block; margin-top: 24px; font-weight: 800; color: var(--ink); text-underline-offset: 4px; text-decoration-color: var(--link); text-decoration-thickness: 3px; }
 
 /* Questions */
 .faq { max-width: 760px; margin-top: 40px; border-top: 1px solid var(--line); }
@@ -197,19 +180,19 @@ h1 .label { display: block; margin-bottom: 14px; line-height: 1.5; white-space: 
 .closing > img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; object-position: 12% 70%; }
 .closing section { padding: 48px 0 72px; }
 .closing .copy { max-width: 480px; margin: 0 auto; }
-.closing .label { color: var(--ink-soft); }
-.closing .lede { color: var(--ink-soft); }
-.closing .fine { color: var(--ink-soft); }
+.closing .label { color: var(--ink); }
+.closing .lede { color: var(--ink); }
+.closing .fine { color: var(--ink); }
 
-footer { background: var(--forest); color: var(--cream-mute); border-top: 1px solid var(--forest-line); padding: 28px 0 40px; font-size: 14px; }
-footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; }
+footer { background: var(--deep); color: var(--ice-mute); border-top: 1px solid var(--deep-line); padding: 28px 0 40px; font-size: 14px; }
+footer .wrap:not(.family-wrap) { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; }
 footer nav { display: flex; flex-wrap: wrap; gap: 8px 20px; }
 footer a { text-underline-offset: 3px; }
 
 /* The button that follows you down the page once the first form is out of sight. */
 .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); display: flex; justify-content: center; pointer-events: none; transform: translateY(120%); transition: transform 0.25s ease-out; }
 .dock.on { transform: none; }
-.dock .pill { pointer-events: auto; min-height: 52px; padding: 0 28px; box-shadow: 0 12px 32px -8px rgba(10, 31, 22, 0.55); }
+.dock .pill { pointer-events: auto; min-height: 52px; padding: 0 28px; box-shadow: 0 12px 32px -8px rgba(20, 45, 73, 0.55); }
 
 @media (min-width: 720px) {
   .steps { grid-template-columns: repeat(3, 1fr); gap: 32px; }
@@ -245,16 +228,14 @@ footer a { text-underline-offset: 3px; }
 <div class="dark hero">
   <div class="wrap">
     <header class="top">
-      <a class="brand" href="/" aria-label="Sonna Tracer, home">
-        <img src="assets/icon-64.png" alt="" width="32" height="32">
-        SONNA TRACER
-      </a>
+      <a class="brand" href="/" aria-label="Sonna Tracer, home"><img src="assets/brand/sonna-tracer-lockup-horizontal-paper.svg" alt="" width="164" height="36"></a>
       <a class="pill ghost" href="https://apps.apple.com/app/sonna-tracer/id6844704545">Get the app</a>
     </header>
 
     <div class="hero-grid">
       <div id="top-form">
-        <h1><span class="label">Golf shot tracer app for iPhone</span>Trace the shot.<br><em>Post the hole.</em></h1>
+        <h1><span class="label">Golf shot tracer app for iPhone</span>Good shots deserve <em>an audience.</em></h1>
+        <p class="strap">Capture it. Trace it. Show your mates.</p>
         <p class="lede">Sonna Tracer draws the ball's flight onto your golf clips, writes on the hole, the club and your score, and joins the shots into one video: a TikTok, a Reel, a Short or the whole round for YouTube.</p>
 
         <div class="get">
@@ -494,6 +475,12 @@ footer a { text-underline-offset: 3px; }
 </div>
 
 <footer>
+  <div class="wrap family-wrap"><div class="family">
+    <p>Part of Sonna</p>
+    <ul>
+      <li><a href="https://www.sonnagolf.com">Sonna Golf</a> &middot; live scores for your round</li>
+    </ul>
+  </div></div>
   <div class="wrap">
     <span>&copy; 2026 Sonna Golf. Sonna Tracer is part of the Sonna Golf family.</span>
     <nav aria-label="Footer">

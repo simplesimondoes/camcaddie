@@ -14,7 +14,7 @@ struct RecordView: View {
             if case .unavailable(let reason) = camera.state {
                 VStack(spacing: 16) {
                     Text(reason)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.sonna(17, .semibold))
                         .foregroundStyle(.white)
                         .multilineTextAlignment(.center)
                     Button("Close") { dismiss() }
@@ -37,7 +37,7 @@ struct RecordView: View {
             HStack {
                 Button { dismiss() } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.sonna(16, .bold))
                         .foregroundStyle(.white)
                         .frame(width: 40, height: 40)
                         .background(.black.opacity(0.45), in: Circle())
@@ -48,7 +48,7 @@ struct RecordView: View {
                 if camera.state == .recording, camera.turn == 0, let start = camera.startedAt {
                     TimelineView(.periodic(from: start, by: 0.5)) { context in
                         Text(Self.clock(context.date.timeIntervalSince(start)))
-                            .font(.system(size: 15, weight: .bold).monospacedDigit())
+                            .font(.sonna(15, .bold).monospacedDigit())
                             .foregroundStyle(.white)
                             .padding(.horizontal, 12).padding(.vertical, 6)
                             .background(Color.red, in: Capsule())
@@ -97,7 +97,7 @@ struct RecordView: View {
                     if camera.state == .recording, let start = camera.startedAt {
                         TimelineView(.periodic(from: start, by: 0.5)) { context in
                             Text(Self.clock(context.date.timeIntervalSince(start)))
-                                .font(.system(size: 15, weight: .bold).monospacedDigit())
+                                .font(.sonna(15, .bold).monospacedDigit())
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 12).padding(.vertical, 6)
                                 .background(Color.red, in: Capsule())
@@ -117,7 +117,7 @@ struct RecordView: View {
 
     private var hintLabel: some View {
         Text(hint)
-            .font(.system(size: 14, weight: .semibold))
+            .font(.sonna(14, .semibold))
             .foregroundStyle(.white)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 14).padding(.vertical, 8)

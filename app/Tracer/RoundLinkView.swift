@@ -26,7 +26,7 @@ struct RoundLinkView: View {
                 Spacer()
                 if !embedded {
                     Button("Done") { dismiss() }
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.sonna(15, .bold))
                         .foregroundStyle(Sonna.ink)
                         .frame(height: 44)
                 }
@@ -132,7 +132,7 @@ struct RoundLinkView: View {
             if rounds.busy {
                 HStack(spacing: 10) {
                     ProgressView().tint(Sonna.ink)
-                    Text("Reading the round").font(.system(size: 15, weight: .bold)).foregroundStyle(Sonna.ink)
+                    Text("Reading the round").font(.sonna(15, .bold)).foregroundStyle(Sonna.ink)
                 }
                 .frame(maxWidth: .infinity, minHeight: 52)
             } else {
@@ -140,7 +140,7 @@ struct RoundLinkView: View {
                     .buttonStyle(SonnaButtonStyle(variant: .signal))
                 HStack(spacing: 10) {
                     Text("Have a link from Sonna Golf instead?")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.sonna(13, .medium))
                         .foregroundStyle(Sonna.inkMute)
                     Spacer()
                     PasteButton(payloadType: String.self) { pasted in
@@ -168,7 +168,7 @@ struct RoundLinkView: View {
     @ViewBuilder private var problem: some View {
         if let problem = rounds.problem {
             Text(problem)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.sonna(14, .semibold))
                 .foregroundStyle(Sonna.ink)
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -197,12 +197,12 @@ struct RoundLinkView: View {
         VStack(spacing: 0) {
             HStack(spacing: 14) {
                 Text(number)
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.sonna(13, .bold))
                     .foregroundStyle(Sonna.signalInk)
                     .frame(width: 26, height: 26)
                     .background(Sonna.signal, in: Circle())
                 Text(text)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.sonna(15, .semibold))
                     .foregroundStyle(Sonna.ink)
                 Spacer()
             }
@@ -244,7 +244,7 @@ struct RoundLinkView: View {
             }
             if midHole, let filming = details.overlay.hole {
                 Text("Finish hole \(filming), or remove its shots, to move to another hole.")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.sonna(13, .medium))
                     .foregroundStyle(Sonna.inkMute)
                     .padding(.top, 12)
             }
@@ -256,29 +256,29 @@ struct RoundLinkView: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Text("\(card.number)")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.sonna(13, .bold))
                     .foregroundStyle(current ? Sonna.signalInk : Sonna.ink)
                     .frame(width: 28, height: 28)
                     .background(current ? Sonna.signal : Sonna.paperSoft, in: Circle())
                 VStack(alignment: .leading, spacing: 1) {
                     Text(Self.describe(card, unit: details.overlay.unit))
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.sonna(15, .semibold))
                         .foregroundStyle(Sonna.ink)
                     if current {
                         Text("On the video now")
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.sonna(12, .medium))
                             .foregroundStyle(Sonna.inkMute)
                     }
                 }
                 Spacer()
                 if reel.has(hole: card.number) {
                     Image(systemName: "film")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.sonna(13, .semibold))
                         .foregroundStyle(Sonna.inkMute)
                         .accessibilityLabel("Video made")
                 }
                 Text(round.strokes[card.number].map(String.init) ?? (round.noReturn.contains(card.number) ? "NR" : ""))
-                    .font(.system(size: 17, weight: .bold)).monospacedDigit()
+                    .font(.sonna(17, .bold)).monospacedDigit()
                     .foregroundStyle(Sonna.ink)
                     .frame(minWidth: 28, alignment: .trailing)
             }

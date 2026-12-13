@@ -299,7 +299,7 @@ struct ResultView: View {
                     }
                     if !replay.isPlaying {
                         Image(systemName: "play.fill")
-                            .font(.system(size: 28, weight: .bold))
+                            .font(.sonna(28, .bold))
                             .foregroundStyle(.white)
                             .frame(width: 64, height: 64)
                             .background(.black.opacity(0.45), in: Circle())
@@ -543,10 +543,10 @@ private struct SaveChoices: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Save as").sonnaLabel()
                 .padding(.top, 24)
-            choice("Just this shot", "A video of this shot on its own, to save to Photos or share now.", icon: "square.and.arrow.up", action: single)
+            choice("Just this shot", "A video of this shot on its own, to save to Photos or show the group chat.", icon: "square.and.arrow.up", action: single)
             choice(holeTitle, holeDetail, icon: "flag", action: add)
             Text("A shot saved on its own, and a hole once finished, is kept in Videos.")
-                .font(.system(size: 13, weight: .medium))
+                .font(.sonna(13, .medium))
                 .foregroundStyle(Sonna.inkMute)
             Spacer(minLength: 0)
         }
@@ -558,17 +558,17 @@ private struct SaveChoices: View {
         Button(action: action) {
             HStack(alignment: .top, spacing: 14) {
                 Image(systemName: icon)
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.sonna(17, .semibold))
                     .foregroundStyle(Sonna.signalInk)
                     .frame(width: 36, height: 36)
                     .background(Sonna.signal, in: Circle())
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 16, weight: .bold)).foregroundStyle(Sonna.ink)
-                    Text(detail).font(.system(size: 13, weight: .medium)).foregroundStyle(Sonna.inkMute)
+                    Text(title).font(.sonna(16, .bold)).foregroundStyle(Sonna.ink)
+                    Text(detail).font(.sonna(13, .medium)).foregroundStyle(Sonna.inkMute)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Sonna.inkMute)
+                Image(systemName: "chevron.right").font(.sonna(13, .bold)).foregroundStyle(Sonna.inkMute)
                     .padding(.top, 10)
             }
             .padding(14)

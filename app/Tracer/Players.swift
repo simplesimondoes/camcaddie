@@ -259,7 +259,7 @@ struct PlayerPicker: View {
                             .frame(width: 10, height: 10)
                             .overlay(Circle().stroke(Sonna.signalInk.opacity(chosen ? 0.9 : 0), lineWidth: 1.5))
                         Text(details.label(id))
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.sonna(14, .bold))
                             .foregroundStyle(chosen ? Sonna.signalInk : Sonna.ink)
                     }
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -310,7 +310,7 @@ struct PlayersView: View {
                 Text("Players").sonnaLabel()
                 Spacer()
                 Button("Done") { dismiss() }
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.sonna(15, .bold))
                     .foregroundStyle(Sonna.ink)
                     .frame(height: 44)
             }
@@ -327,7 +327,7 @@ struct PlayersView: View {
                     row(colour: 0, initials: $details.overlay.initials, prompt: "Your name or initials",
                         offer: offer(details.overlay.initials, full: round?.player, initials: round?.initials ?? ""), dimmed: details.ownerOut) {
                         Text(details.partners.isEmpty ? "You" : details.ownerOut ? "You, left out" : "You, in the video")
-                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(Sonna.inkMute)
+                            .font(.sonna(13, .semibold)).foregroundStyle(Sonna.inkMute)
                         if !details.partners.isEmpty {
                             Toggle("You are in the video", isOn: Binding(
                                 get: { !details.ownerOut },
@@ -344,7 +344,7 @@ struct PlayersView: View {
                             if details.overlay.scoreToPar != nil { score($partner.scoreToPar) }
                             Button { details.remove(partner) } label: {
                                 Image(systemName: "trash")
-                                    .font(.system(size: 15, weight: .semibold))
+                                    .font(.sonna(15, .semibold))
                                     .foregroundStyle(Sonna.inkMute)
                                     .frame(width: 44, height: 44)
                             }
@@ -409,7 +409,7 @@ struct PlayersView: View {
                     set: { initials.wrappedValue = String($0.prefix(24)) }))
                     .textInputAutocapitalization(.words)
                     .autocorrectionDisabled()
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.sonna(17, .bold))
                     .foregroundStyle(Sonna.ink)
                     .opacity(dimmed ? 0.45 : 1)
                 trailing()
@@ -419,7 +419,7 @@ struct PlayersView: View {
                 // The name as Sonna Golf has it, one tap away, and the initials back again.
                 Button { initials.wrappedValue = offer } label: {
                     Text("Use \(offer)")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.sonna(13, .semibold))
                         .underline()
                         .foregroundStyle(Sonna.inkSoft)
                         .lineLimit(1)
@@ -440,7 +440,7 @@ struct PlayersView: View {
         HStack(spacing: 2) {
             nudge("minus", value, by: -1)
             Text(ShotOverlay.scoreText(value.wrappedValue))
-                .font(.system(size: 17, weight: .bold)).monospacedDigit()
+                .font(.sonna(17, .bold)).monospacedDigit()
                 .foregroundStyle(Sonna.ink)
                 .frame(minWidth: 40)
             nudge("plus", value, by: 1)
@@ -450,7 +450,7 @@ struct PlayersView: View {
     private func nudge(_ symbol: String, _ value: Binding<Int>, by change: Int) -> some View {
         Button { value.wrappedValue = min(60, max(-30, value.wrappedValue + change)) } label: {
             Image(systemName: symbol)
-                .font(.system(size: 13, weight: .bold))
+                .font(.sonna(13, .bold))
                 .foregroundStyle(Sonna.ink)
                 .frame(width: 36, height: 36)
                 .background(Sonna.paperSoft, in: Circle())
@@ -461,7 +461,7 @@ struct PlayersView: View {
 
     private func note(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 13, weight: .medium))
+            .font(.sonna(13, .medium))
             .foregroundStyle(Sonna.inkMute)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 12)

@@ -13,25 +13,56 @@ enum Brand {
     }()
 }
 
-/// The Sonna Golf look, taken from the 2026 design tokens in the web app
-/// (`src/index.css`): white canvas, forest ink, hairlines instead of cards,
-/// one filled pill per screen. Light and dark values match the web app's.
+/// Sonna Tracer's look: the Sonna family's layout (white canvas, hairlines instead of cards,
+/// one filled pill per screen) in Tracer's own blue. Brand colours: deep #142D49, electric
+/// #60B9FF, ice #F0F6FF, slate #6484A5. The rules and contrast figures are in
+/// brand/brand-guidelines.md; the artwork comes from brand/make-brand.swift.
+/// The app is light only (Tracer-Info.plist); the dark values serve the screens that are dark
+/// on purpose, such as the Home hero.
 enum Sonna {
     /// The widest a column of text and buttons gets, on the open iPhone Duo and other wide windows.
     static let readable: CGFloat = 720
-    static let paper = dynamic(light: 0xFFFFFF, dark: 0x0E2E20)
-    static let paperSoft = dynamic(light: 0xF4F6F7, dark: 0x163F2F)
-    static let line = dynamic(light: 0xE3E7EA, dark: 0x2A5C44)
-    static let ink = dynamic(light: 0x0E1F1A, dark: 0xFAF7EF)
-    static let inkSoft = dynamic(light: 0x2C3E36, dark: 0xD6E0D0)
-    static let inkMute = dynamic(light: 0x54635B, dark: 0xA5B5A1)
-    static let signal = dynamic(light: 0xBBF132, dark: 0xD9FF3A)
-    static let signalInk = Color(hex: 0x0A1F16)
-    /// A switch that is on: ink on white, lime on the dark canvas, where ink would hide the knob.
-    static let switchOn = dynamic(light: 0x0E1F1A, dark: 0x8FC31F)
+    static let paper = dynamic(light: 0xFFFFFF, dark: 0x142D49)
+    static let paperSoft = dynamic(light: 0xF0F6FF, dark: 0x1D3D60)
+    static let line = dynamic(light: 0xDCE6F2, dark: 0x2C4E73)
+    static let ink = dynamic(light: 0x142D49, dark: 0xF0F6FF)
+    static let inkSoft = dynamic(light: 0x2B4566, dark: 0xD3E0EE)
+    static let inkMute = dynamic(light: 0x536F8E, dark: 0x9AB0C7)
+    /// Electric blue: the one filled action on a screen, with `signalInk` on it.
+    static let signal = Color(hex: 0x60B9FF)
+    static let signalInk = Color(hex: 0x142D49)
+    /// Blue as text or a thin line. Electric blue on its own is too faint on light grounds.
+    static let signalText = dynamic(light: 0x1F6FB8, dark: 0x60B9FF)
+    /// Borders, disabled things and large type only: too faint for body text.
+    static let slate = Color(hex: 0x6484A5)
+    /// The deep blue itself, for surfaces that stay dark in any appearance.
+    static let deep = Color(hex: 0x142D49)
+    /// A switch that is on: ink on white, electric on the dark canvas, where ink would hide the knob.
+    static let switchOn = dynamic(light: 0x142D49, dark: 0x60B9FF)
 
     private static func dynamic(light: UInt32, dark: UInt32) -> Color {
         Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })
+    }
+}
+
+extension Font {
+    /// Inter Tight, the Sonna typeface, from the fonts bundled in CamTraceKit (registered at
+    /// launch). Fixed size, as the system-font sizes it replaces were. Regular is not bundled,
+    /// so regular text is set in Medium.
+    static func sonna(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font {
+        let face: String = switch weight {
+        case .heavy, .black: "InterTight-ExtraBold"
+        case .bold: "InterTight-Bold"
+        case .semibold: "InterTight-SemiBold"
+        default: "InterTight-Medium"
+        }
+        return .custom(face, fixedSize: size)
+    }
+}
+
+extension UIFont {
+    static func sonna(_ size: CGFloat, _ face: String = "Bold") -> UIFont {
+        UIFont(name: "InterTight-\(face)", size: size) ?? .systemFont(ofSize: size, weight: .bold)
     }
 }
 
@@ -48,16 +79,16 @@ extension Color {
 extension Text {
     /// Page title: heavy and tight, like `.t-display`.
     func sonnaDisplay() -> some View {
-        font(.system(size: 32, weight: .heavy)).tracking(-0.9).foregroundStyle(Sonna.ink)
+        font(.sonna(32, .heavy)).tracking(-0.9).foregroundStyle(Sonna.ink)
     }
 
     /// Small uppercase label, like `.t-mono-sm`.
     func sonnaLabel() -> some View {
-        font(.system(size: 12.5, weight: .semibold)).tracking(1).textCase(.uppercase).foregroundStyle(Sonna.inkMute)
+        font(.sonna(12.5, .semibold)).tracking(1).textCase(.uppercase).foregroundStyle(Sonna.inkMute)
     }
 
     func sonnaBody() -> some View {
-        font(.system(size: 15, weight: .medium)).foregroundStyle(Sonna.inkSoft)
+        font(.sonna(15, .medium)).foregroundStyle(Sonna.inkSoft)
     }
 }
 
@@ -77,7 +108,7 @@ struct SonnaButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 15, weight: .bold))
+            .font(.sonna(15, .bold))
             .frame(maxWidth: .infinity, minHeight: 52)
             .foregroundStyle(variant == .primary ? Sonna.paper : variant == .signal ? Sonna.signalInk : Sonna.ink)
             .background(fill, in: Capsule())
@@ -96,11 +127,11 @@ struct SonnaRow: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(label).font(.system(size: 15, weight: .medium)).foregroundStyle(Sonna.inkMute)
+                Text(label).font(.sonna(15, .medium)).foregroundStyle(Sonna.inkMute)
                 Spacer()
-                Text(value).font(.system(size: 15, weight: .bold)).foregroundStyle(Sonna.ink).lineLimit(1)
+                Text(value).font(.sonna(15, .bold)).foregroundStyle(Sonna.ink).lineLimit(1)
                 if opens {
-                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Sonna.inkMute)
+                    Image(systemName: "chevron.right").font(.sonna(12, .bold)).foregroundStyle(Sonna.inkMute)
                 }
             }
             .padding(.vertical, 12)

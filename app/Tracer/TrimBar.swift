@@ -114,11 +114,11 @@ struct TrimControl: View {
             TrimBar(replay: replay, window: window, strike: strike)
             HStack {
                 Text("Drag the ends to trim")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.sonna(13, .medium))
                     .foregroundStyle(Sonna.inkMute)
                 Spacer()
                 Text(String(format: "%.1f s", replay.range.upperBound - replay.range.lowerBound))
-                    .font(.system(size: 13, weight: .bold)).monospacedDigit()
+                    .font(.sonna(13, .bold)).monospacedDigit()
                     .foregroundStyle(Sonna.ink)
             }
         }

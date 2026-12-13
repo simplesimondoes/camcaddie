@@ -130,7 +130,7 @@ final class ReelStore {
     func stillURL(_ file: String) -> URL { Self.folder.appendingPathComponent(file) }
 
     /// The picture behind the scorecard: a file in the round folder, a shot's still or a
-    /// photo the player chose. None means the plain Sonna green.
+    /// photo the player chose. None means the plain Sonna blue.
     private(set) var background: String? = UserDefaults.standard.string(forKey: "roundBackground") {
         didSet {
             UserDefaults.standard.set(background, forKey: "roundBackground")
@@ -220,7 +220,7 @@ struct ReelView: View {
                 Spacer()
                 if !embedded {
                     Button("Done") { dismiss() }
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.sonna(15, .bold))
                         .foregroundStyle(Sonna.ink)
                         .frame(height: 44)
                         .disabled(joining)
@@ -253,13 +253,13 @@ struct ReelView: View {
                     Text(made == nil
                          ? "Free to make and watch here. Saving or sharing it takes Tracer Pro or a Round Pass."
                          : "Watch it as often as you like. Saving or sharing it takes Tracer Pro or a Round Pass.")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.sonna(13, .medium))
                         .foregroundStyle(Sonna.inkMute)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.vertical, 10)
                 } else if access.hasPass {
                     Text("This round is unlocked with a Round Pass. Save it as often as you like.")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.sonna(13, .medium))
                         .foregroundStyle(Sonna.inkMute)
                         .padding(.vertical, 10)
                 }
@@ -336,7 +336,7 @@ struct ReelView: View {
                     if let preview {
                         Image(uiImage: preview).resizable().scaledToFill()
                     } else {
-                        Color(hex: 0x0A1F16)
+                        Sonna.deep
                     }
                 }
                 .frame(width: tall * frameSize.width / frameSize.height, height: tall)
@@ -344,14 +344,14 @@ struct ReelView: View {
                 .accessibilityLabel("Preview of the standings at the end of the video")
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Standings, then the scorecard")
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.sonna(15, .bold))
                         .foregroundStyle(Sonna.ink)
                     Text(backgroundSummary)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.sonna(13, .medium))
                         .foregroundStyle(Sonna.inkMute)
                     Button { choosingBackground = true } label: {
                         Label("Background", systemImage: "photo")
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.sonna(14, .bold))
                             .foregroundStyle(Sonna.ink)
                             .padding(.horizontal, 14)
                             .frame(height: 36)
@@ -366,7 +366,7 @@ struct ReelView: View {
     }
 
     private var backgroundSummary: String {
-        guard reel.backgroundURL != nil else { return "On Sonna green" }
+        guard reel.backgroundURL != nil else { return "On Sonna blue" }
         if reel.backgroundIsPhoto { return "Over your photo" }
         if let still = reel.stills(by: round).first(where: { $0.file == reel.background }) {
             return still.hole.map { "Over hole \($0), shot \(still.shot)" } ?? "Over shot \(still.shot)"
@@ -391,16 +391,16 @@ struct ReelView: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Text(film.hole.map(String.init) ?? "\u{2013}")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.sonna(13, .bold))
                     .foregroundStyle(Sonna.signalInk)
                     .frame(width: 28, height: 28)
                     .background(Sonna.signal, in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text(film.hole.map { "Hole \($0)" } ?? "A hole")
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.sonna(15, .bold))
                         .foregroundStyle(Sonna.ink)
                     Text(String(format: "%.0f s", film.seconds))
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.sonna(13, .medium))
                         .foregroundStyle(Sonna.inkMute)
                 }
                 Spacer()
@@ -409,7 +409,7 @@ struct ReelView: View {
                     made = nil
                 } label: {
                     Image(systemName: "trash")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.sonna(15, .semibold))
                         .foregroundStyle(Sonna.inkMute)
                         .frame(width: 44, height: 44)
                 }
@@ -458,7 +458,7 @@ struct BackgroundPicker: View {
                 Text("Scorecard background").sonnaLabel()
                 Spacer()
                 Button("Done") { dismiss() }
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.sonna(15, .bold))
                     .foregroundStyle(Sonna.ink)
                     .frame(height: 44)
             }
@@ -471,8 +471,8 @@ struct BackgroundPicker: View {
 
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12)], alignment: .leading, spacing: 14) {
-                    tile(selected: reel.backgroundURL == nil, caption: "Sonna green") {
-                        Color(hex: 0x0A1F16)
+                    tile(selected: reel.backgroundURL == nil, caption: "Sonna blue") {
+                        Sonna.deep
                     } action: { reel.useStill(nil) }
                     PhotosPicker(selection: $photo, matching: .images) {
                         VStack(spacing: 6) {
@@ -487,15 +487,15 @@ struct BackgroundPicker: View {
                                         ZStack {
                                             Sonna.paperSoft
                                             Image(systemName: loading ? "hourglass" : "photo.on.rectangle")
-                                                .font(.system(size: 24, weight: .semibold))
+                                                .font(.sonna(24, .semibold))
                                                 .foregroundStyle(Sonna.inkMute)
                                         }
                                     }
                                 }
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Sonna.signal, lineWidth: reel.backgroundIsPhoto ? 4 : 0))
+                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Sonna.signalText, lineWidth: reel.backgroundIsPhoto ? 4 : 0))
                             Text(reel.backgroundIsPhoto ? "Your photo" : "Choose a photo")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.sonna(12, .semibold))
                                 .foregroundStyle(Sonna.inkMute)
                         }
                     }
@@ -514,7 +514,7 @@ struct BackgroundPicker: View {
                 .padding(.top, 22)
                 if stills.isEmpty {
                     Text("Shots from the round show up here as each hole video is made.")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.sonna(13, .medium))
                         .foregroundStyle(Sonna.inkMute)
                         .padding(.top, 18)
                 }
@@ -542,9 +542,9 @@ struct BackgroundPicker: View {
                     .frame(maxWidth: .infinity)
                     .overlay { picture() }
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Sonna.signal, lineWidth: selected ? 4 : 0))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Sonna.signalText, lineWidth: selected ? 4 : 0))
                 Text(caption)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.sonna(12, .semibold))
                     .foregroundStyle(selected ? Sonna.ink : Sonna.inkMute)
                     .lineLimit(1)
             }

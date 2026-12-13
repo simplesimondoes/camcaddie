@@ -50,10 +50,10 @@ struct HoleView<Sources: View>: View {
             HStack {
                 Button(action: home) {
                     HStack(spacing: 4) {
-                        Image(systemName: "chevron.left").font(.system(size: 14, weight: .bold))
+                        Image(systemName: "chevron.left").font(.sonna(14, .bold))
                         Text("Home")
                     }
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.sonna(15, .bold))
                     .foregroundStyle(Sonna.ink)
                     .frame(minHeight: 44)
                 }
@@ -97,7 +97,7 @@ struct HoleView<Sources: View>: View {
                 }
                 if hole.shots.count > 1 {
                     Text("Hold a shot and drag it to change the order.")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.sonna(13, .medium))
                         .foregroundStyle(Sonna.inkMute)
                         .padding(.top, 12)
                         .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Sonna.paper)
@@ -200,10 +200,10 @@ struct HoleView<Sources: View>: View {
                         ShotThumbnail(shot: shot, colour: details.colour(shot.player))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(shot.club.isEmpty ? "Shot \(shot.shot)" : shot.club)
-                                .font(.system(size: 15, weight: .bold))
+                                .font(.sonna(15, .bold))
                                 .foregroundStyle(Sonna.ink)
                             Text(caption(shot))
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.sonna(13, .medium))
                                 .foregroundStyle(Sonna.inkMute)
                                 .lineLimit(2)
                         }
@@ -216,7 +216,7 @@ struct HoleView<Sources: View>: View {
                 .accessibilityHint("Choose the player, the club and the distance")
                 Button { redrawing = shot } label: {
                     Image(systemName: "pencil.and.outline")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.sonna(15, .semibold))
                         .foregroundStyle(shot.analysis.hasLine ? Sonna.inkMute : Sonna.ink)
                         .frame(width: 40, height: 44)
                 }
@@ -224,7 +224,7 @@ struct HoleView<Sources: View>: View {
                 .accessibilityLabel("Draw the line on shot \(shot.shot)")
                 Button { trimming = shot } label: {
                     Image(systemName: "scissors")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.sonna(15, .semibold))
                         .foregroundStyle(Sonna.inkMute)
                         .frame(width: 40, height: 44)
                 }
@@ -268,7 +268,7 @@ struct HoleView<Sources: View>: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.sonna(17, .bold))
                         .foregroundStyle(Sonna.ink)
                         .frame(width: 40, height: 44)
                         .contentShape(Rectangle())
@@ -352,7 +352,7 @@ struct ShotThumbnail: View {
                 context.stroke(path, with: .color(Players.tint(colour)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
             }
             Text("\(shot.shot)")
-                .font(.system(size: 11, weight: .bold))
+                .font(.sonna(11, .bold))
                 .foregroundStyle(Sonna.signalInk)
                 .frame(width: 18, height: 18)
                 .background(Players.tint(colour), in: Circle())
@@ -422,11 +422,11 @@ struct FinishHoleView: View {
                     Spacer()
                     VStack(spacing: 4) {
                         Text("\(strokes[details.lead] ?? 1)")
-                            .font(.system(size: 72, weight: .heavy)).monospacedDigit()
+                            .font(.sonna(72, .heavy)).monospacedDigit()
                             .foregroundStyle(Sonna.ink)
                             .contentTransition(.numericText())
                         Text(details.overlay.par == nil ? "Set the par to name the score" : card.title)
-                            .font(.system(size: 17, weight: .bold))
+                            .font(.sonna(17, .bold))
                             .foregroundStyle(details.overlay.par == nil ? Sonna.inkMute : Sonna.ink)
                         if !card.total.isEmpty {
                             Text(card.total).sonnaLabel()
@@ -440,14 +440,14 @@ struct FinishHoleView: View {
 
             if !scored.isEmpty {
                 Text("Taken from your Sonna Golf round. Change a number if it is not right.")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.sonna(13, .medium))
                     .foregroundStyle(Sonna.inkMute)
                     .frame(maxWidth: .infinity, alignment: details.isGroup ? .leading : .center)
                     .padding(.top, 14)
             }
 
             HStack(spacing: 16) {
-                Text("Par").font(.system(size: 15, weight: .medium)).foregroundStyle(Sonna.inkMute)
+                Text("Par").font(.sonna(15, .medium)).foregroundStyle(Sonna.inkMute)
                 Picker("Par", selection: $details.overlay.par) {
                     Text("Off").tag(Int?.none)
                     ForEach(3...5, id: \.self) { Text("\($0)").tag(Int?.some($0)) }
@@ -478,7 +478,7 @@ struct FinishHoleView: View {
             } else {
                 if kept != nil {
                     Text("Kept for the round video: \(reel.summary) so far.")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.sonna(13, .medium))
                         .foregroundStyle(Sonna.inkMute)
                         .frame(maxWidth: .infinity)
                         .padding(.bottom, 10)
@@ -539,7 +539,7 @@ struct FinishHoleView: View {
             made = nil
         } label: {
             Image(systemName: symbol)
-                .font(.system(size: size > 50 ? 20 : 14, weight: .bold))
+                .font(.sonna(size > 50 ? 20 : 14, .bold))
                 .foregroundStyle(Sonna.ink)
                 .frame(width: size, height: size)
                 .background(Sonna.paperSoft, in: Circle())
@@ -558,19 +558,19 @@ struct FinishHoleView: View {
                     .overlay(Circle().stroke(Sonna.ink.opacity(0.15), lineWidth: 1))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(details.name(id))
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.sonna(17, .bold))
                         .lineLimit(1)
                         .foregroundStyle(Sonna.ink)
                     if let row {
                         Text(row.total.isEmpty ? row.result : "\(row.result) \u{00B7} \(row.total)")
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.sonna(13, .medium))
                             .foregroundStyle(Sonna.inkMute)
                     }
                 }
                 Spacer()
                 step("minus", by: -1, for: id, size: 38)
                 Text("\(strokes[id] ?? 1)")
-                    .font(.system(size: 28, weight: .heavy)).monospacedDigit()
+                    .font(.sonna(28, .heavy)).monospacedDigit()
                     .foregroundStyle(Sonna.ink)
                     .contentTransition(.numericText())
                     .frame(minWidth: 36)
@@ -629,7 +629,7 @@ struct TrimShotView: View {
                 Text("Trim shot \(shot.shot)").sonnaLabel()
                 Spacer()
                 Button("Cancel", action: cancel)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.sonna(15, .bold))
                     .foregroundStyle(Sonna.ink)
                     .frame(height: 44)
             }
@@ -641,7 +641,7 @@ struct TrimShotView: View {
                     TracerOverlay(analysis: shown, player: replay.player, colour: colour)
                     if !replay.isPlaying {
                         Image(systemName: "play.fill")
-                            .font(.system(size: 28, weight: .bold))
+                            .font(.sonna(28, .bold))
                             .foregroundStyle(.white)
                             .frame(width: 64, height: 64)
                             .background(.black.opacity(0.45), in: Circle())
@@ -696,7 +696,7 @@ struct LineToggle: View {
         VStack(spacing: 0) {
             Rectangle().fill(Sonna.line).frame(height: 1)
             Toggle(isOn: $isOn) {
-                Text("Tracer line").font(.system(size: 15, weight: .medium)).foregroundStyle(Sonna.inkMute)
+                Text("Tracer line").font(.sonna(15, .medium)).foregroundStyle(Sonna.inkMute)
             }
             .tint(Sonna.switchOn)
             .padding(.trailing, 2)

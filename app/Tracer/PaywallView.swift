@@ -37,7 +37,7 @@ struct PaywallView: View {
                 Text("Tracer Pro").sonnaLabel()
                 Spacer()
                 Button("Close") { dismiss() }
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.sonna(15, .bold))
                     .foregroundStyle(Sonna.ink)
                     .frame(height: 44)
             }
@@ -62,7 +62,7 @@ struct PaywallView: View {
 
                     if access.isPro {
                         Text("Tracer Pro is on. Thank you.")
-                            .font(.system(size: 17, weight: .bold))
+                            .font(.sonna(17, .bold))
                             .foregroundStyle(Sonna.ink)
                             .padding(.top, 28)
                     } else if access.offering == nil {
@@ -91,7 +91,7 @@ struct PaywallView: View {
 
             if let problem {
                 Text(problem)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.sonna(14, .semibold))
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 10)
@@ -109,7 +109,7 @@ struct PaywallView: View {
                 Link("Terms", destination: Self.terms)
                 Link("Privacy", destination: Self.privacy)
             }
-            .font(.system(size: 13, weight: .semibold))
+            .font(.sonna(13, .semibold))
             .foregroundStyle(Sonna.inkMute)
             .frame(maxWidth: .infinity, minHeight: 44)
         }
@@ -139,12 +139,12 @@ struct PaywallView: View {
     private func perk(_ symbol: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: symbol)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.sonna(15, .semibold))
                 .foregroundStyle(Sonna.signalInk)
                 .frame(width: 30, height: 30)
                 .background(Sonna.signal, in: Circle())
             Text(text)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.sonna(15, .semibold))
                 .foregroundStyle(Sonna.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 5)
@@ -159,11 +159,11 @@ struct PaywallView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     Text(title(package))
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.sonna(15, .bold))
                         .foregroundStyle(Sonna.ink)
                     if best, let saving = saving {
                         Text("Save \(saving)%")
-                            .font(.system(size: 11, weight: .heavy))
+                            .font(.sonna(11, .heavy))
                             .foregroundStyle(Sonna.signalInk)
                             .padding(.horizontal, 7)
                             .frame(height: 20)
@@ -171,12 +171,12 @@ struct PaywallView: View {
                     }
                     Spacer(minLength: 8)
                     Text(price(package))
-                        .font(.system(size: 17, weight: .heavy))
+                        .font(.sonna(17, .heavy))
                         .foregroundStyle(Sonna.ink)
                         .monospacedDigit()
                 }
                 Text(detail(package))
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.sonna(13, .medium))
                     .foregroundStyle(Sonna.inkMute)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -259,7 +259,7 @@ struct PaywallView: View {
     /// What Apple asks a subscription screen to say, in plain words.
     private var terms: some View {
         Text("Subscriptions renew automatically and are charged to your Apple ID. A free trial turns into the yearly plan at its price unless you cancel at least 24 hours before it ends. Manage or cancel any time in Settings, under your Apple ID, then Subscriptions.")
-            .font(.system(size: 12, weight: .medium))
+            .font(.sonna(12, .medium))
             .foregroundStyle(Sonna.inkMute)
             .fixedSize(horizontal: false, vertical: true)
     }

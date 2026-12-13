@@ -66,7 +66,7 @@ struct ShotView: View {
                 Text("Shot details").sonnaLabel()
                 Spacer()
                 Button("Done") { dismiss() }
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.sonna(15, .bold))
                     .foregroundStyle(Sonna.ink)
                     .frame(height: 44)
             }
@@ -94,7 +94,7 @@ struct ShotView: View {
                             let chosen = facts.club == club
                             Button { facts.club = chosen ? "" : club } label: {
                                 Text(club)
-                                    .font(.system(size: 14, weight: .bold))
+                                    .font(.sonna(14, .bold))
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.75)
                                     .foregroundStyle(chosen ? Sonna.signalInk : Sonna.ink)
@@ -113,11 +113,11 @@ struct ShotView: View {
                     distance("To the pin", $facts.toPin)
 
                     HStack {
-                        Text("Shot number").font(.system(size: 15, weight: .medium)).foregroundStyle(Sonna.inkMute)
+                        Text("Shot number").font(.sonna(15, .medium)).foregroundStyle(Sonna.inkMute)
                         Spacer()
                         nudge("minus", by: -1)
                         Text("\(facts.shot ?? 1)")
-                            .font(.system(size: 17, weight: .bold)).monospacedDigit()
+                            .font(.sonna(17, .bold)).monospacedDigit()
                             .foregroundStyle(Sonna.ink)
                             .frame(minWidth: 32)
                         nudge("plus", by: 1)
@@ -144,18 +144,18 @@ struct ShotView: View {
     private func distance(_ label: String, _ value: Binding<Int?>) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                Text(label).font(.system(size: 15, weight: .medium)).foregroundStyle(Sonna.inkMute)
+                Text(label).font(.sonna(15, .medium)).foregroundStyle(Sonna.inkMute)
                 Spacer()
                 TextField("Off", text: Binding(
                     get: { value.wrappedValue.map(String.init) ?? "" },
                     set: { text in value.wrappedValue = Int(text.filter(\.isNumber).prefix(3)).map { min(max($0, 1), 999) } }))
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.trailing)
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.sonna(17, .bold))
                     .foregroundStyle(Sonna.ink)
                     .frame(maxWidth: 120)
                     .accessibilityLabel(label)
-                Text(unit).font(.system(size: 15, weight: .medium)).foregroundStyle(Sonna.inkMute)
+                Text(unit).font(.sonna(15, .medium)).foregroundStyle(Sonna.inkMute)
             }
             .frame(minHeight: 56)
             Rectangle().fill(Sonna.line).frame(height: 1)
@@ -165,7 +165,7 @@ struct ShotView: View {
     private func nudge(_ symbol: String, by change: Int) -> some View {
         Button { facts.shot = min(20, max(1, (facts.shot ?? 1) + change)) } label: {
             Image(systemName: symbol)
-                .font(.system(size: 13, weight: .bold))
+                .font(.sonna(13, .bold))
                 .foregroundStyle(Sonna.ink)
                 .frame(width: 36, height: 36)
                 .background(Sonna.paperSoft, in: Circle())

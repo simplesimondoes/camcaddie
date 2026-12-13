@@ -50,7 +50,7 @@ struct DrawLineView: View {
                 Text(verbatim: "Draw the line · \(step.rawValue + 1) of 3").sonnaLabel()
                 Spacer()
                 Button("Cancel", action: cancel)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.sonna(15, .bold))
                     .foregroundStyle(Sonna.ink)
                     .frame(height: 44)
             }
@@ -62,7 +62,7 @@ struct DrawLineView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 16))
 
             Text(prompt)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.sonna(15, .semibold))
                 .foregroundStyle(Sonna.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
@@ -86,10 +86,10 @@ struct DrawLineView: View {
                         nudge("minus", "A tenth of a second less in the air") { air(-0.1, marker) }
                         VStack(spacing: 1) {
                             Text(String(format: "%.1f s", landing - strike))
-                                .font(.system(size: 15, weight: .bold)).monospacedDigit()
+                                .font(.sonna(15, .bold)).monospacedDigit()
                                 .foregroundStyle(Sonna.ink)
                             Text("in the air")
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.sonna(11, .medium))
                                 .foregroundStyle(Sonna.inkMute)
                         }
                         .fixedSize()
@@ -103,10 +103,10 @@ struct DrawLineView: View {
                         stepButton(back: true) { marker.step(-1) }
                         VStack(spacing: 1) {
                             Text(String(format: "%.2f s", marker.position))
-                                .font(.system(size: 15, weight: .bold)).monospacedDigit()
+                                .font(.sonna(15, .bold)).monospacedDigit()
                                 .foregroundStyle(Sonna.ink)
                             Text(verbatim: "Frame \(marker.frameNumber)")
-                                .font(.system(size: 12, weight: .medium)).monospacedDigit()
+                                .font(.sonna(12, .medium)).monospacedDigit()
                                 .foregroundStyle(Sonna.inkMute)
                         }
                         .frame(maxWidth: .infinity)
@@ -225,7 +225,7 @@ struct DrawLineView: View {
                 }
                 if let hint {
                     Label(hint, systemImage: "hand.tap.fill")
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.sonna(15, .bold))
                         .foregroundStyle(Sonna.signalInk)
                         .padding(.horizontal, 14)
                         .frame(height: 40)
@@ -382,7 +382,7 @@ struct DrawLineView: View {
     private func nudge(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 15, weight: .bold))
+                .font(.sonna(15, .bold))
                 .foregroundStyle(Sonna.ink)
                 .frame(width: 44, height: 44)
                 .background(Sonna.paperSoft, in: Circle())
@@ -398,7 +398,7 @@ struct DrawLineView: View {
                 Text("1 frame")
                 if !back { Image(systemName: "chevron.right") }
             }
-            .font(.system(size: 15, weight: .bold))
+            .font(.sonna(15, .bold))
             .foregroundStyle(Sonna.ink)
             .padding(.horizontal, 16)
             .frame(height: 48)

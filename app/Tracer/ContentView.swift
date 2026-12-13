@@ -24,7 +24,7 @@ struct ContentView: View {
     @Environment(\.webAuthenticationSession) private var web
     @Environment(\.colorScheme) private var scheme
 
-    /// The start screen is always on forest.
+    /// The start screen is always on deep blue.
     private var onHero: Bool { !(onHole && !hole.shots.isEmpty) }
 
     @ViewBuilder private var film: some View {
@@ -194,7 +194,7 @@ struct ContentView: View {
     }
 
     /// The first thing anyone sees: a traced shot playing, with the ways in under it.
-    /// Always on forest, like the graphics the app writes on a video.
+    /// Always on deep blue, like the graphics the app writes on a video.
     private var start: some View {
         GeometryReader { geo in
             // The open iPhone Duo and other wide windows: the clip keeps its own shape on
@@ -281,11 +281,11 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 0) {
             Button { if rounds.round == nil { connect() } else { showCourse = true } } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: rounds.round == nil ? "link" : "flag.fill").font(.system(size: 12, weight: .bold))
+                    Image(systemName: rounds.round == nil ? "link" : "flag.fill").font(.sonna(12, .bold))
                     Text(roundLine).lineLimit(1)
-                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
+                    Image(systemName: "chevron.right").font(.sonna(11, .bold))
                 }
-                .font(.system(size: 14, weight: .semibold))
+                .font(.sonna(14, .semibold))
                 .foregroundStyle(Sonna.signal)
                 .frame(minHeight: 44)
             }
@@ -295,13 +295,13 @@ struct ContentView: View {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(details.overlay.hole.map { "Hole \($0) in progress" } ?? "A hole in progress")
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.sonna(16, .bold))
                             Text(hole.shots.count == 1 ? "1 shot so far" : "\(hole.shots.count) shots so far")
-                                .font(.system(size: 13, weight: .medium)).opacity(0.75)
+                                .font(.sonna(13, .medium)).opacity(0.75)
                         }
                         Spacer()
-                        Text("Continue").font(.system(size: 15, weight: .bold))
-                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
+                        Text("Continue").font(.sonna(15, .bold))
+                        Image(systemName: "chevron.right").font(.sonna(12, .bold))
                     }
                     .foregroundStyle(Sonna.ink)
                     .padding(.horizontal, 16)
@@ -325,7 +325,7 @@ struct ContentView: View {
                 .buttonStyle(SonnaButtonStyle(variant: .soft))
             }
             Button("Trace a clip from Files") { showFiles = true }
-                .font(.system(size: 13, weight: .semibold))
+                .font(.sonna(13, .semibold))
                 .foregroundStyle(Sonna.inkMute)
                 .frame(maxWidth: .infinity, minHeight: 40)
         }
@@ -346,7 +346,7 @@ struct ContentView: View {
             VStack(spacing: 14) {
                 ProgressView().controlSize(.large).tint(Sonna.ink)
                 Text(status)
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.sonna(18, .bold))
                     .foregroundStyle(Sonna.ink)
                     .multilineTextAlignment(.center)
                 Text(model.batching ? "Each clip takes a few seconds. They go into the hole in the order you picked them." : "This takes a few seconds for a short clip.")
@@ -380,7 +380,7 @@ struct ContentView: View {
             Spacer()
             Text("Clip not opened").sonnaLabel()
             Text(message)
-                .font(.system(size: 18, weight: .bold))
+                .font(.sonna(18, .bold))
                 .foregroundStyle(Sonna.ink)
                 .padding(.top, 10)
             Spacer()

@@ -119,10 +119,14 @@ public func tracerStrokes(colour: Int = 0) -> [(width: Double, red: Double, gree
     ]
 }
 
-private let lime = (r: 0.733, g: 0.945, b: 0.196)
-private let forest = (r: 0.055, g: 0.180, b: 0.125)
-private let ink = (r: 0.039, g: 0.122, b: 0.086)
-private let paper = (r: 0.957, g: 0.945, b: 0.910)
+// Sonna Tracer's brand blues (brand/brand-guidelines.md). The names are the overlay's roles:
+// `lime` is the accent, `forest` the card ground, `ink` the darkest ground, `paper` the light text.
+// The trace line colours above are separate and unchanged.
+private let lime = (r: 0.376, g: 0.725, b: 1.0)        // electric #60B9FF
+private let forest = (r: 0.078, g: 0.176, b: 0.286)    // deep #142D49
+private let ink = (r: 0.051, g: 0.125, b: 0.212)       // #0D2036
+private let paper = (r: 0.941, g: 0.965, b: 1.0)       // ice #F0F6FF
+private let raised = (r: 0.114, g: 0.239, b: 0.376)    // #1D3D60
 
 /// Inter Tight, the Sonna typeface, in the four weights the overlay uses. Loaded
 /// straight from the package, so nothing has to be installed or registered.
@@ -224,16 +228,17 @@ private struct Painter {
         CTLineDraw(l.line, ctx)
     }
 
-    /// The Sonna Tracer logo: the app icon, then SONNA in cream and TRACER in lime, the tile
+    /// The Sonna Tracer logo: the app icon, then SONNA in ice and TRACER in electric blue, the tile
     /// `tile` high with its middle at `midY` from the top. Returns its width.
     @discardableResult
     func logo(x: CGFloat, midY: CGFloat, tile: CGFloat, centred: Bool = false) -> CGFloat {
         let cap = tile * 0.42
         let probe = Line("SONNA", size: 100, weight: 0.6, colour: paper)
         let size = 100 * cap / probe.capHeight
-        let sonna = Line("SONNA", size: size, weight: 0.6, colour: paper, tracking: 0.01)
-        let tracer = Line("TRACER", size: size, weight: 0.6, colour: lime, tracking: 0.01)
-        let gap = tile * 0.24, space = size * 0.26
+        let sonna = Line("SONNA", size: size, weight: 0.6, colour: paper, tracking: 0.04)
+        let tracer = Line("TRACER", size: size, weight: 0.6, colour: lime, tracking: 0.04)
+        // TRACER starts where Sonna Golf's lock-ups start their second word: 3.878 type sizes after SONNA.
+        let gap = tile * 0.24, space = size * 3.878 - sonna.width
         let w = tile + gap + sonna.width + space + tracer.width
         let left = centred ? x - w / 2 : x
         ctx.saveGState()
@@ -462,7 +467,7 @@ public struct RoundCard: Codable, Sendable, Equatable {
     /// How long the scorecard itself stays up.
     public var seconds = 4.0
     /// A picture behind the card, as Sonna Golf's photo recap has: a file path to a
-    /// JPEG or PNG. Without one the card sits on the dark Sonna green.
+    /// JPEG or PNG. Without one the card sits on the deep Sonna Tracer blue.
     public var background: String?
     /// How long the standings show before the scorecard. Missing means 3 seconds; 0 leaves them out.
     public var standingsSeconds: Double?
@@ -499,7 +504,7 @@ func loadBackdrop(_ card: RoundCard) -> CGImage? {
 
 /// What goes behind the cards at the end of a round, filling the frame. A picture is
 /// cropped to fill and darkened top and bottom as Sonna Golf's photo recap is; without
-/// one, the dark Sonna green with a soft glow low on the right, as its store pictures have.
+/// one, the deep Sonna Tracer blue with a soft glow low on the right.
 func paintBackdrop(_ picture: CGImage?, into ctx: CGContext, width W: CGFloat, height H: CGFloat) {
     let space = CGColorSpace(name: CGColorSpace.sRGB)!
     func shade(_ c: (r: Double, g: Double, b: Double), _ a: Double) -> CGColor { CGColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: a) }
@@ -510,12 +515,12 @@ func paintBackdrop(_ picture: CGImage?, into ctx: CGContext, width W: CGFloat, h
         let k = max(W / pw, H / ph)
         ctx.interpolationQuality = .high
         ctx.draw(picture, in: CGRect(x: (W - pw * k) / 2, y: (H - ph * k) / 2, width: pw * k, height: ph * k))
-        // Sonna Golf's photo card: 60% green at the top, lightest a third of the way down, 85% at the foot.
+        // Sonna Golf's photo card: 60% shade at the top, lightest a third of the way down, 85% at the foot.
         if let fade = CGGradient(colorsSpace: space, colors: [shade(ink, 0.6), shade(ink, 0.25), shade(ink, 0.35), shade(ink, 0.85)] as CFArray,
                                  locations: [0, 0.3, 0.55, 1]) {
             ctx.drawLinearGradient(fade, start: CGPoint(x: 0, y: H), end: .zero, options: [])
         }
-    } else if let glow = CGGradient(colorsSpace: space, colors: [shade((0.086, 0.227, 0.133), 1), shade(ink, 1)] as CFArray, locations: [0, 1]) {
+    } else if let glow = CGGradient(colorsSpace: space, colors: [shade(raised, 1), shade(ink, 1)] as CFArray, locations: [0, 1]) {
         let reach = max(W, H) * 0.75
         ctx.drawRadialGradient(glow, startCenter: CGPoint(x: W * 0.85, y: 0), startRadius: 0,
                                endCenter: CGPoint(x: W * 0.85, y: 0), endRadius: reach, options: [.drawsAfterEndLocation])
@@ -560,7 +565,7 @@ func paintStandings(_ card: RoundCard, into ctx: CGContext, width W: CGFloat, he
     paintBackdrop(backdrop, into: ctx, width: W, height: H)
     let u = min(W, H) / 1080
     let p = Painter(ctx: ctx, height: H)
-    let white = (r: 1.0, g: 1.0, b: 1.0), mute = (r: 0.60, g: 0.71, b: 0.65), soft = (r: 0.82, g: 0.87, b: 0.84)
+    let white = (r: 1.0, g: 1.0, b: 1.0), mute = (r: 0.604, g: 0.690, b: 0.780), soft = (r: 0.827, g: 0.878, b: 0.933)
     let rows = standings(card)
     let solo = rows.count == 1
     let colW = min(W - 128 * u, 1080 * u), left = (W - colW) / 2
@@ -614,7 +619,7 @@ func paintStandings(_ card: RoundCard, into ctx: CGContext, width W: CGFloat, he
         for (i, row) in rows.enumerated() {
             let last = i == rows.count - 1, leads = row.position == 1
             let frame = CGRect(x: left, y: y, width: colW, height: rowH)
-            p.box(frame, leads ? (r: 0.086, g: 0.227, b: 0.133) : ink, alpha: 0.9, radius: last ? 18 * u : 0, corners: (false, false, last, last))
+            p.box(frame, leads ? raised : ink, alpha: 0.9, radius: last ? 18 * u : 0, corners: (false, false, last, last))
             if leads { p.box(CGRect(x: left, y: y, width: 8 * u, height: rowH), lime, radius: last ? 4 * u : 0, corners: (false, false, false, last)) }
             if i > 0 { p.box(CGRect(x: left, y: y, width: colW, height: 1.5 * u), white, alpha: 0.10) }
             let mid = y + rowH / 2
@@ -649,7 +654,7 @@ func paintStandings(_ card: RoundCard, into ctx: CGContext, width W: CGFloat, he
 func paintRoundCard(_ card: RoundCard, into ctx: CGContext, width W: CGFloat, height H: CGFloat, backdrop: CGImage? = nil) {
     let u = min(W, H) / 1080
     let p = Painter(ctx: ctx, height: H)
-    let white = (r: 1.0, g: 1.0, b: 1.0), mute = (r: 0.60, g: 0.71, b: 0.65)
+    let white = (r: 1.0, g: 1.0, b: 1.0), mute = (r: 0.604, g: 0.690, b: 0.780)
     paintBackdrop(backdrop, into: ctx, width: W, height: H)
 
     let players = Array(card.players.prefix(4))
@@ -836,5 +841,14 @@ final class OverlayStamper: @unchecked Sendable {
             shown = value
         }
         return last
+    }
+}
+
+/// Makes Inter Tight, bundled here for the overlay, available to the app's own text by
+/// its PostScript names (InterTight-Medium, -SemiBold, -Bold, -ExtraBold). Call once at launch.
+public func registerBrandFonts() {
+    for name in ["Medium", "SemiBold", "Bold", "ExtraBold"] {
+        guard let url = Bundle.module.url(forResource: "InterTight-\(name)", withExtension: "ttf", subdirectory: "Fonts") else { continue }
+        CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
     }
 }

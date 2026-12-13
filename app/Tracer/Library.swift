@@ -169,14 +169,14 @@ struct LibraryView: View {
         Button { making = true } label: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text(reel.films.count == 1 ? "1 hole ready" : "\(reel.films.count) holes ready").font(.system(size: 17, weight: .bold))
+                    Text(reel.films.count == 1 ? "1 hole ready" : "\(reel.films.count) holes ready").font(.sonna(17, .bold))
                     Spacer()
-                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold))
+                    Image(systemName: "chevron.right").font(.sonna(13, .bold))
                 }
                 Text(access.unlocked
                      ? "Join them into the round video."
                      : "Join them into the round video and watch it free. Saving it takes Tracer Pro or a Round Pass.")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.sonna(14, .medium))
                     .multilineTextAlignment(.leading)
             }
             .foregroundStyle(Sonna.signalInk)
@@ -190,12 +190,12 @@ struct LibraryView: View {
 
     private var empty: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(filter == .rounds ? "No round videos yet" : filter == .holes ? "No hole videos yet" : "Nothing saved yet").font(.system(size: 20, weight: .bold)).foregroundStyle(Sonna.ink)
+            Text(filter == .rounds ? "No round videos yet" : filter == .holes ? "No hole videos yet" : "Nothing saved yet").font(.sonna(20, .bold)).foregroundStyle(Sonna.ink)
             Text(filter == .rounds
                  ? "Finish a few holes and join them here into one video of the round."
                  : filter == .holes
                  ? "Add shots to a hole and finish it: the hole video is kept here."
-                 : "Trace a shot and save it, and it is kept here to watch and share again.")
+                 : "Some shots deserve a replay. Trace one and save it, and it is kept here to watch and share again.")
                 .sonnaBody()
         }
         .padding(.top, 24)
@@ -206,16 +206,16 @@ struct LibraryView: View {
             HStack(spacing: 14) {
                 VideoThumb(url: item.url)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(item.title).font(.system(size: 15, weight: .bold)).foregroundStyle(Sonna.ink).lineLimit(1)
-                    Text(item.detail).font(.system(size: 13, weight: .medium)).foregroundStyle(Sonna.inkMute).lineLimit(1)
-                    Text(item.made, format: .dateTime.day().month().hour().minute()).font(.system(size: 12, weight: .medium)).foregroundStyle(Sonna.inkMute)
+                    Text(item.title).font(.sonna(15, .bold)).foregroundStyle(Sonna.ink).lineLimit(1)
+                    Text(item.detail).font(.sonna(13, .medium)).foregroundStyle(Sonna.inkMute).lineLimit(1)
+                    Text(item.made, format: .dateTime.day().month().hour().minute()).font(.sonna(12, .medium)).foregroundStyle(Sonna.inkMute)
                 }
                 Spacer()
                 if item.isRound && !access.unlocked {
-                    Text("Pro to save").font(.system(size: 11, weight: .heavy)).foregroundStyle(Sonna.signalInk)
+                    Text("Pro to save").font(.sonna(11, .heavy)).foregroundStyle(Sonna.signalInk)
                         .padding(.horizontal, 8).frame(height: 22).background(Sonna.signal, in: Capsule())
                 }
-                Image(systemName: "play.circle.fill").font(.system(size: 26)).foregroundStyle(Sonna.ink)
+                Image(systemName: "play.circle.fill").font(.sonna(26)).foregroundStyle(Sonna.ink)
             }
             .padding(.vertical, 10)
             .contentShape(Rectangle())
@@ -271,7 +271,7 @@ struct ProChip: View {
                 Image(systemName: access.isPro ? "checkmark.seal.fill" : "sparkles")
                 Text(access.isPro ? "Pro" : "Get Pro")
             }
-            .font(.system(size: 13, weight: .heavy))
+            .font(.sonna(13, .heavy))
             .foregroundStyle(Sonna.signalInk)
             .padding(.horizontal, 12)
             .frame(height: 30)
@@ -300,7 +300,7 @@ struct Watch: View {
             HStack {
                 Button { dismiss() } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.sonna(16, .bold))
                         .foregroundStyle(.white)
                         .frame(width: 44, height: 44)
                         .background(.black.opacity(0.5), in: Circle())
@@ -316,7 +316,7 @@ struct Watch: View {
                     }
                 } label: {
                     Label(locked ? "Save it" : "Share or save", systemImage: locked ? "lock.open" : "square.and.arrow.up")
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.sonna(15, .bold))
                         .foregroundStyle(Sonna.signalInk)
                         .padding(.horizontal, 16)
                         .frame(height: 44)

@@ -112,7 +112,7 @@ struct MarkStrikeView: View {
                 Text("Mark the strike").sonnaLabel()
                 Spacer()
                 Button("Cancel", action: cancel)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.sonna(15, .bold))
                     .foregroundStyle(Sonna.ink)
                     .frame(height: 44)
             }
@@ -123,7 +123,7 @@ struct MarkStrikeView: View {
                     PlayerLayerView(player: marker.player)
                     if !marker.isPlaying {
                         Image(systemName: "play.fill")
-                            .font(.system(size: 22, weight: .bold))
+                            .font(.sonna(22, .bold))
                             .foregroundStyle(.white)
                             .frame(width: 52, height: 52)
                             .background(.black.opacity(0.4), in: Circle())
@@ -141,7 +141,7 @@ struct MarkStrikeView: View {
             .accessibilityAddTraits(.isButton)
 
             Text("Stop on the frame where the club meets the ball.")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.sonna(15, .semibold))
                 .foregroundStyle(Sonna.ink)
                 .padding(.top, 14)
 
@@ -156,10 +156,10 @@ struct MarkStrikeView: View {
                     stepButton(back: true) { marker.step(-1) }
                     VStack(spacing: 1) {
                         Text(String(format: "%.2f s", marker.position))
-                            .font(.system(size: 15, weight: .bold)).monospacedDigit()
+                            .font(.sonna(15, .bold)).monospacedDigit()
                             .foregroundStyle(Sonna.ink)
                         Text(verbatim: "Frame \(marker.frameNumber)")
-                            .font(.system(size: 12, weight: .medium)).monospacedDigit()
+                            .font(.sonna(12, .medium)).monospacedDigit()
                             .foregroundStyle(Sonna.inkMute)
                     }
                     .frame(maxWidth: .infinity)
@@ -191,7 +191,7 @@ struct MarkStrikeView: View {
                 Text("1 frame")
                 if !back { Image(systemName: "chevron.right") }
             }
-            .font(.system(size: 15, weight: .bold))
+            .font(.sonna(15, .bold))
             .foregroundStyle(Sonna.ink)
             .padding(.horizontal, 16)
             .frame(height: 48)

@@ -1,0 +1,50 @@
+/* Sonna Tracer: the one place the site's type and colours are declared. Every page links this first.
+   Palette: deep blue #142D49, electric blue #60B9FF, ice white #F0F6FF, slate #6484A5.
+   Electric blue is never text on a light ground (2.0:1); use --link there. Slate is for borders and large type only. */
+@font-face { font-family: "Inter Tight"; font-weight: 500; font-display: swap; src: url("fonts/InterTight-Medium.ttf") format("truetype"); }
+@font-face { font-family: "Inter Tight"; font-weight: 700; font-display: swap; src: url("fonts/InterTight-Bold.ttf") format("truetype"); }
+@font-face { font-family: "Inter Tight"; font-weight: 800; font-display: swap; src: url("fonts/InterTight-ExtraBold.ttf") format("truetype"); }
+
+:root {
+  /* Light grounds */
+  --paper: #ffffff;        /* page ground */
+  --soft: #f0f6ff;         /* ice: raised flat surfaces */
+  --line: #dce6f2;         /* hairlines on white */
+  --line-soft: #cddaea;    /* hairlines on ice */
+  --ink: #142d49;          /* text, 14.0:1 on white */
+  --mute: #536f8e;         /* secondary text, 4.8:1 on ice */
+  --slate: #6484a5;        /* borders and large type only */
+  --link: #1f6fb8;         /* blue text, links and focus rings on light grounds */
+  --signal: #60b9ff;       /* the one filled call to action */
+  --signal-hover: #85caff;
+  --signal-ink: #142d49;   /* text on the signal, 6.6:1 */
+
+  /* Dark sections */
+  --deep: #142d49;         /* ground */
+  --deep-2: #1d3d60;       /* raised */
+  --deep-3: #0d2036;       /* deepest, the phone frame */
+  --deep-line: #2c4e73;    /* hairlines */
+  --ice: #f0f6ff;          /* text */
+  --ice-soft: #cddaea;     /* long text */
+  --ice-mute: #8fa6bf;     /* secondary text, 5.6:1 on deep */
+  --electric: #60b9ff;     /* accent text and focus rings on dark grounds */
+
+  --wrap: 1120px;
+}
+
+/* The header lock-up. The SVG carries its own clear space, so it is drawn a little taller than it looks. */
+.brand { display: inline-flex; align-items: center; text-decoration: none; }
+.brand img { display: block; height: 36px; width: auto; margin: -4px 0 -4px -6px; border: 0; border-radius: 0; }
+
+/* Part of Sonna: the family block in every footer. Add a list item per live product. */
+.family { padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid var(--deep-line); }
+.family p { margin: 0; font-size: 12.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ice-mute); }
+.family ul { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 10px 0 0; padding: 0; }
+.family li { color: var(--ice-mute); }
+.family a { color: var(--ice); font-weight: 700; text-underline-offset: 3px; }
+
+/* The cookie banner from consent.js, in the blue palette. These rules outrank the ones it injects. */
+html .cc { background: var(--deep); color: var(--ice); border-color: var(--deep-line); }
+html .cc a { color: var(--electric); }
+html .cc button { border-color: var(--ice); color: var(--ice); }
+html .cc button:focus-visible { outline-color: var(--electric); }
