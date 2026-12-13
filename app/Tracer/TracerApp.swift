@@ -13,6 +13,9 @@ struct TracerApp: App {
         UINavigationBar.appearance().largeTitleTextAttributes = [.font: large]
         UIBarButtonItem.appearance().setTitleTextAttributes([.font: UIFont.sonna(17, "SemiBold")], for: .normal)
         UIBarButtonItem.appearance().setTitleTextAttributes([.font: UIFont.sonna(17, "SemiBold")], for: .highlighted)
+        // Segmented pickers are UIKit controls and take their font from here, not from SwiftUI.
+        UISegmentedControl.appearance().setTitleTextAttributes([.font: UIFont.sonna(13, "Medium")], for: .normal)
+        UISegmentedControl.appearance().setTitleTextAttributes([.font: UIFont.sonna(13, "SemiBold")], for: .selected)
     }
 
     var body: some Scene {
