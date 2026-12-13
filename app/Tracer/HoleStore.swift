@@ -19,6 +19,14 @@ struct KeptShot: Codable, Identifiable {
     var end: Double?
     /// Who hit it: a partner's id, or nil for the phone's owner.
     var player: UUID?
+    /// Not a golf shot: the walk to the green, a reaction, a view. It takes no shot number,
+    /// counts for nobody's score and has no line; `club` holds its caption, if any.
+    var extra: Bool?
+    /// Marked as one of the day's best, to go into the highlights.
+    var starred: Bool?
+
+    var isClip: Bool { extra == true }
+    var isStarred: Bool { starred == true }
 
     var range: ClosedRange<Double> {
         let whole = shotRange(analysis)
@@ -59,9 +67,12 @@ final class HoleStore {
     func nextShot(for player: UUID?) -> Int { strokes(for: player) + 1 }
 
     /// How many shots `player` has on this hole so far, going by the last one filmed.
-    func strokes(for player: UUID?) -> Int { shots.last { $0.player == player }?.shot ?? 0 }
+    func strokes(for player: UUID?) -> Int { shots.last { $0.player == player && !$0.isClip }?.shot ?? 0 }
 
-    func has(_ player: UUID) -> Bool { shots.contains { $0.player == player } }
+    func has(_ player: UUID) -> Bool { shots.contains { $0.player == player && !$0.isClip } }
+
+    /// Only golf shots: what the score and the shot numbers go by.
+    var golfShots: [KeptShot] { shots.filter { !$0.isClip } }
 
     /// What a kept shot's card says.
     func facts(_ id: UUID) -> ShotFacts? {
@@ -83,7 +94,7 @@ final class HoleStore {
 
     /// The number a kept shot takes when it is given to `player`: one after their others.
     func number(for player: UUID?, moving id: UUID) -> Int {
-        (shots.last { $0.player == player && $0.id != id }?.shot ?? 0) + 1
+        (shots.last { $0.player == player && $0.id != id && !$0.isClip }?.shot ?? 0) + 1
     }
 
     /// Seconds kept either side of the shot when a long clip has to be cut down to be stored.
@@ -131,6 +142,33 @@ final class HoleStore {
         next.toPin = nil
         next.shotLength = nil
         details.overlay = next
+    }
+
+    /// Puts a clip that is not a golf shot into the hole, after the shots so far. It is kept
+    /// whole and shown whole until it is trimmed.
+    func keepClip(_ analysis: TraceAnalysis) async throws {
+        let seconds = (try? await AVURLAsset(url: analysis.input).load(.duration).seconds) ?? 0
+        let name = UUID().uuidString + "." + (analysis.input.pathExtension.isEmpty ? "mov" : analysis.input.pathExtension)
+        let clip = Self.folder.appendingPathComponent(name)
+        try FileManager.default.moveItem(at: analysis.input, to: clip)
+        var kept = analysis
+        kept.input = clip
+        let length = max(0.5, seconds.isFinite ? seconds : 0)
+        shots.append(KeptShot(file: name, analysis: kept, shot: 0, club: "", start: 0, end: length, extra: true))
+        save()
+    }
+
+    /// A clip's caption, shown on it in the video. Empty for none.
+    func caption(_ shot: KeptShot, _ text: String) {
+        guard let index = shots.firstIndex(where: { $0.id == shot.id }) else { return }
+        shots[index].club = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        save()
+    }
+
+    func star(_ shot: KeptShot, _ on: Bool) {
+        guard let index = shots.firstIndex(where: { $0.id == shot.id }) else { return }
+        shots[index].starred = on ? true : nil
+        save()
     }
 
     /// Puts the line on a kept shot, or takes it off. Only a traced shot has one to show.
@@ -191,14 +229,14 @@ final class HoleStore {
     /// travel with the clip.
     func move(from source: IndexSet, to destination: Int) {
         var numbers: [UUID?: [Int]] = [:]
-        for shot in shots { numbers[shot.player, default: []].append(shot.shot) }
+        for shot in shots where !shot.isClip { numbers[shot.player, default: []].append(shot.shot) }
         var order = shots
         let moving = source.map { order[$0] }
         let before = source.filter { $0 < destination }.count
         for index in source.sorted(by: >) { order.remove(at: index) }
         order.insert(contentsOf: moving, at: destination - before)
         var used: [UUID?: Int] = [:]
-        for index in order.indices {
+        for index in order.indices where !order[index].isClip {
             let who = order[index].player, nth = used[who, default: 0]
             if let number = numbers[who]?[nth] { order[index].shot = number }
             used[who] = nth + 1
@@ -224,6 +262,15 @@ final class HoleStore {
     func filmShots(details: ShotDetails) -> [FilmShot] {
         shots.map { kept in
             var overlay = details.overlay(for: kept.player)
+            if kept.isClip {
+                // The hole's bar stays, so the video reads as one; the card carries the caption, or nothing.
+                overlay.shot = nil
+                overlay.club = kept.club
+                overlay.toPin = nil
+                overlay.shotLength = nil
+                overlay.countUp = nil
+                return FilmShot(analysis: kept.analysis, range: kept.range, overlay: overlay, colour: details.colour(kept.player))
+            }
             overlay.shot = kept.shot
             overlay.club = kept.club
             overlay.toPin = kept.toPin

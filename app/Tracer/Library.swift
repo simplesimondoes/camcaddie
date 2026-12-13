@@ -6,7 +6,7 @@ import SwiftUI
 /// A finished video kept on the phone: a single shot saved on its own, or a round video
 /// once it has been made. Hole videos live in `ReelStore`, as the parts of the round.
 struct SavedVideo: Codable, Identifiable, Equatable {
-    enum Kind: String, Codable { case shot, round }
+    enum Kind: String, Codable { case shot, round, highlights }
     var id = UUID()
     var kind: Kind
     var file: String
@@ -97,17 +97,18 @@ struct LibraryView: View {
     private var items: [Item] {
         var all: [Item] = []
         if filter == .all || filter == .holes {
-            for film in reel.ordered(by: round) {
+            // Clips added to the round are only parts of the round video, not videos of their own.
+            for film in reel.ordered(by: round) where !film.isClip {
                 all.append(Item(id: film.id.uuidString, url: reel.url(film),
                                 title: film.hole.map { "Hole \($0)" } ?? "A hole",
                                 detail: Self.length(film.seconds) + (film.stills.map { $0.count == 1 ? " \u{00B7} 1 shot" : " \u{00B7} \($0.count) shots" } ?? ""),
                                 made: film.made, isRound: false) { reel.remove(film) })
             }
         }
-        for video in library.videos where filter == .all || (filter == .shots && video.kind == .shot) || (filter == .rounds && video.kind == .round) {
+        for video in library.videos where filter == .all || (filter == .shots && video.kind == .shot) || (filter == .rounds && video.kind != .shot) {
             all.append(Item(id: video.id.uuidString, url: library.url(video), title: video.title,
                             detail: [video.detail, Self.length(video.seconds)].filter { !$0.isEmpty }.joined(separator: " \u{00B7} "),
-                            made: video.made, isRound: video.kind == .round) { library.remove(video) })
+                            made: video.made, isRound: video.kind != .shot) { library.remove(video) })
         }
         return all.sorted { $0.made > $1.made }
     }
@@ -173,7 +174,7 @@ struct LibraryView: View {
         Button { making = true } label: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text(reel.films.count == 1 ? "1 hole ready" : "\(reel.films.count) holes ready").font(.sonna(17, .bold))
+                    Text(reel.summary + " ready").font(.sonna(17, .bold))
                     Spacer()
                     Image(systemName: "chevron.right").font(.sonna(13, .bold))
                 }

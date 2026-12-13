@@ -252,6 +252,7 @@ struct ResultView: View {
     let hole: HoleStore
     let rounds: RoundStore
     let library: LibraryStore
+    let highlights: HighlightStore
     /// Why the clip has no line, when one was looked for and not found.
     var note: String? = nil
     /// Set when a strike marked by hand found no ball: said once, then cleared.
@@ -282,6 +283,9 @@ struct ResultView: View {
     @State private var editing = false
     @State private var describing = false
     @State private var overlayPicture: CGImage?
+    /// Goes into the highlights when saved. On for a shot saved on its own, which is usually
+    /// the good one; off for the next shot of a hole, which is usually just the next shot.
+    @State private var starred: Bool?
 
     /// The shot as it is shown, kept and shared: with its line, or with the line left off.
     private var shown: TraceAnalysis {
@@ -308,6 +312,17 @@ struct ResultView: View {
                 .accessibilityLabel("Close without saving")
                 Spacer()
                 Text(forHole ? holeTitleShort : "Single shot").sonnaLabel()
+                Button { starred = !(starred ?? !forHole) } label: {
+                    Image(systemName: (starred ?? !forHole) ? "star.fill" : "star")
+                        .font(.sonna(18, .semibold))
+                        .foregroundStyle((starred ?? !forHole) ? Sonna.signalText : Sonna.inkMute)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(exporting || adding)
+                .accessibilityLabel("Add to the highlights")
+                .accessibilityAddTraits((starred ?? !forHole) ? .isSelected : [])
             }
             ZStack {
                 if let replay {
@@ -524,6 +539,7 @@ struct ResultView: View {
         Task {
             do {
                 try await hole.keep(shown, range: replay.range, details: details)
+                if starred ?? !forHole, let last = hole.shots.last { hole.star(last, true) }
                 kept()
             } catch {
                 keepFailed = true
@@ -547,6 +563,10 @@ struct ResultView: View {
                 let title = details.overlay.club.isEmpty ? "Shot" : details.overlay.club
                 let summary = details.holeSummary
                 await library.keep(url, kind: .shot, title: title, detail: summary == "Add" ? details.overlay.course : summary)
+                if starred ?? !forHole {
+                    await highlights.keep(FilmShot(analysis: analysis, range: range, overlay: overlay, colour: colour),
+                                          title: title, detail: summary == "Add" ? details.overlay.course : summary)
+                }
                 savedAlone = true
                 shared = SharedClip(url: url)
             } catch {

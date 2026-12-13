@@ -12,9 +12,14 @@ struct ContentView: View {
     @State private var marking: MarkRequest?
     @State private var drawing: DrawRequest?
     @State private var rounds = RoundStore()
-    /// Which of the three places is open. A trace started from the Hole tab goes into the
+    /// Which of the three places is open. A trace started from the Round tab goes into the
     /// hole; from anywhere else it is a shot of its own. Switching never loses anything.
-    @State private var tab = AppTab.shot
+    @State private var tab = AppTab.trace
+    /// The pages open in the Round tab.
+    @State private var roundPath: [RoundPage] = []
+    @State private var highlights = HighlightStore()
+    @State private var clipPicks: [PhotosPickerItem] = []
+    @State private var addingClips = false
     @State private var choosing = false
     @State private var showCourse = false
     @State private var reel = ReelStore()
@@ -23,7 +28,13 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.webAuthenticationSession) private var web
 
-    enum AppTab: Hashable { case shot, hole, videos }
+    enum AppTab: Hashable { case trace, round, videos }
+
+    /// Opens the hole being filmed, from anywhere.
+    private func openHole() {
+        tab = .round
+        roundPath = [.hole]
+    }
 
     private var tabs: some View {
         TabView(selection: $tab) {
@@ -33,16 +44,33 @@ struct ContentView: View {
                 .environment(\.colorScheme, .dark)
                 .toolbarBackground(Sonna.deep, for: .tabBar)
                 .toolbarColorScheme(.dark, for: .tabBar)
-                .tabItem { Label("Shot", systemImage: "scope") }
-                .tag(AppTab.shot)
-            HoleView(hole: hole, details: details, rounds: rounds, reel: reel, library: library) {
-                nextShot
+                .tabItem { Label("Trace", systemImage: "scope") }
+                .tag(AppTab.trace)
+            NavigationStack(path: $roundPath) {
+                RoundHub(hole: hole, details: details, rounds: rounds, reel: reel, highlights: highlights, roundLine: roundLine) {
+                    if rounds.round == nil { connect() } else { showCourse = true }
+                } open: { roundPath.append($0) }
+                .navigationDestination(for: RoundPage.self) { page in
+                    switch page {
+                    case .hole:
+                        HoleView(hole: hole, details: details, rounds: rounds, reel: reel, library: library, highlights: highlights) {
+                            nextShot
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Sonna.paper.ignoresSafeArea())
+                    case .reel:
+                        ReelView(reel: reel, round: rounds.round, details: details, library: library, embedded: true)
+                    case .highlights:
+                        HighlightsView(highlights: highlights, hole: hole, details: details, library: library)
+                    }
+                }
             }
+            .tint(Sonna.ink)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Sonna.paper.ignoresSafeArea())
-            .tabItem { Label("Hole", systemImage: "flag.fill") }
+            .tabItem { Label("Round", systemImage: "flag.fill") }
             .badge(hole.shots.count)
-            .tag(AppTab.hole)
+            .tag(AppTab.round)
             LibraryView(library: library, reel: reel, round: rounds.round, details: details, docked: true)
                 .tabItem { Label("Videos", systemImage: "film.stack") }
                 .tag(AppTab.videos)
@@ -62,8 +90,38 @@ struct ContentView: View {
             HStack(spacing: 8) {
                 Button { showCamera = true } label: { Label("Record", systemImage: "video.fill") }
                     .buttonStyle(SonnaButtonStyle(variant: .soft))
-                Button { showFiles = true } label: { Label("From Files", systemImage: "folder") }
-                    .buttonStyle(SonnaButtonStyle(variant: .soft))
+                // Anything that is not a golf shot: the walk to the green, a reaction, the view.
+                PhotosPicker(selection: $clipPicks, maxSelectionCount: 6, selectionBehavior: .ordered, matching: .videos, preferredItemEncoding: .current) {
+                    if addingClips {
+                        HStack(spacing: 8) { ProgressView(); Text("Adding") }
+                    } else {
+                        Label("Add a clip", systemImage: "film")
+                    }
+                }
+                .buttonStyle(SonnaButtonStyle(variant: .soft))
+                .disabled(addingClips)
+                Button { showFiles = true } label: {
+                    Image(systemName: "folder").font(.sonna(17, .semibold))
+                }
+                .buttonStyle(SonnaButtonStyle(variant: .soft))
+                .frame(width: 64)
+                .accessibilityLabel("Trace a shot from Files")
+            }
+        }
+        .onChange(of: clipPicks) { _, items in
+            guard !items.isEmpty else { return }
+            clipPicks = []
+            addingClips = true
+            Task {
+                for item in items {
+                    guard let clip = try? await item.loadTransferable(type: PickedClip.self) else { continue }
+                    if let analysis = try? await untracedClip(input: clip.url) {
+                        if (try? await hole.keepClip(analysis)) == nil { try? FileManager.default.removeItem(at: clip.url) }
+                    } else {
+                        try? FileManager.default.removeItem(at: clip.url)
+                    }
+                }
+                addingClips = false
             }
         }
     }
@@ -83,7 +141,7 @@ struct ContentView: View {
                     case .idle: EmptyView()
                     case .working(let status): working(status)
                     case .done(let analysis):
-                        ResultView(analysis: analysis, details: details, hole: hole, rounds: rounds, library: library, note: model.lineNote, markMissed: $model.markMissed, forHole: tab == .hole) {
+                        ResultView(analysis: analysis, details: details, hole: hole, rounds: rounds, library: library, highlights: highlights, note: model.lineNote, markMissed: $model.markMissed, forHole: tab == .round) {
                             marking = MarkRequest(clip: analysis.input, start: analysis.traced ? analysis.impactSeconds : model.mark)
                         } draw: {
                             drawing = DrawRequest(clip: analysis.input, width: analysis.width, height: analysis.height,
@@ -92,7 +150,7 @@ struct ContentView: View {
                         } again: {
                             model.reset()
                         } kept: {
-                            tab = .hole
+                            openHole()
                             model.reset()
                         }
                     case .failed(let message): failed(message)
@@ -109,7 +167,7 @@ struct ContentView: View {
             picks = []
             if items.count > 1 {
                 // A whole hole at once: each clip is traced and goes straight in, in the order picked.
-                tab = .hole
+                openHole()
                 model.traceAll(count: items.count) { index in
                     try? await items[index].loadTransferable(type: PickedClip.self)?.url
                 } keep: { analysis in
@@ -312,7 +370,7 @@ struct ContentView: View {
             }
             .buttonStyle(.plain)
             if !hole.shots.isEmpty {
-                Button { tab = .hole } label: {
+                Button { openHole() } label: {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(details.overlay.hole.map { "Hole \($0) in progress" } ?? "A hole in progress")

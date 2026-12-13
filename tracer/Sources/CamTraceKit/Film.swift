@@ -449,18 +449,25 @@ public enum JoinError: Error {
 /// one film. Videos that all have one size are copied as they are, which is quick
 /// and loses nothing. A different shape is fitted inside the first video's, with
 /// black bars, and the film is encoded again. `scorecard` closes the film with the
-/// round's card.
-public func joinFilms(_ films: [URL], scorecard: RoundCard? = nil, to output: URL) async throws {
+/// round's card. `ranges` keeps only part of a film, in seconds from its start: one per
+/// film, nil for all of it. A film cut short is encoded again, as a cut between key frames
+/// cannot be copied cleanly. `shapeFrom` names the film whose size the whole takes: the
+/// first hole, say, rather than a wide intro clip ahead of it.
+public func joinFilms(_ films: [URL], ranges: [ClosedRange<Double>?] = [], shapeFrom: Int = 0, scorecard: RoundCard? = nil, to output: URL,
+                      progress: (@Sendable (Double) -> Void)? = nil) async throws {
     guard !films.isEmpty else { throw JoinError.nothingToJoin }
+    let shapeFrom = films.indices.contains(shapeFrom) ? shapeFrom : 0
     var films = films
+    var ranges = ranges + Array(repeating: nil, count: max(0, films.count - ranges.count))
     // The scorecard is a short video of its own, the size of the first hole's, joined on like another hole.
     var cardFile: URL?
     if let scorecard, scorecard.seconds > 0,
-       let track = try await AVURLAsset(url: films[0]).loadTracks(withMediaType: .video).first {
+       let track = try await AVURLAsset(url: films[shapeFrom]).loadTracks(withMediaType: .video).first {
         let size = try await track.load(.naturalSize)
         let file = output.deletingLastPathComponent().appendingPathComponent("scorecard-\(UUID().uuidString).mp4")
         try await exportRoundCard(scorecard, width: Int(size.width), height: Int(size.height), to: file)
         films.append(file)
+        ranges.append(nil)
         cardFile = file
     }
     defer { if let cardFile { try? FileManager.default.removeItem(at: cardFile) } }
@@ -473,11 +480,21 @@ public func joinFilms(_ films: [URL], scorecard: RoundCard? = nil, to output: UR
     var kinds: Set<String> = []
     var cursor = CMTime.zero
     var hasSound = false
-    for url in films {
+    var cut = false
+    for (n, url) in films.enumerated() {
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw JoinError.unreadable(url) }
         // The picture decides how long a part is: its sound can run a frame over.
-        let span = try await track.load(.timeRange)
+        var span = try await track.load(.timeRange)
+        if let keep = ranges[n] {
+            let from = CMTime(seconds: max(0, keep.lowerBound), preferredTimescale: 600)
+            let to = CMTime(seconds: keep.upperBound, preferredTimescale: 600)
+            let part = CMTimeRange(start: span.start + from, end: min(span.end, span.start + to))
+            if part.duration > CMTime(value: 1, timescale: 10), part != span {
+                span = part
+                cut = true
+            }
+        }
         try video.insertTimeRange(span, of: track, at: cursor)
         if let sound = try await asset.loadTracks(withMediaType: .audio).first {
             let heard = try await sound.load(.timeRange).intersection(span)
@@ -496,9 +513,9 @@ public func joinFilms(_ films: [URL], scorecard: RoundCard? = nil, to output: UR
     }
     if !hasSound { composition.removeTrack(audio) }
 
-    let size = parts[0].size
+    let size = parts[shapeFrom].size
     let sameShape = kinds.count == 1 && parts.allSatisfy { $0.size == size }
-    guard let export = AVAssetExportSession(asset: composition, presetName: sameShape ? AVAssetExportPresetPassthrough : AVAssetExportPresetHEVCHighestQuality) else {
+    guard let export = AVAssetExportSession(asset: composition, presetName: sameShape && !cut ? AVAssetExportPresetPassthrough : AVAssetExportPresetHEVCHighestQuality) else {
         throw JoinError.failed
     }
     if !sameShape {
@@ -521,6 +538,14 @@ public func joinFilms(_ films: [URL], scorecard: RoundCard? = nil, to output: UR
     export.outputURL = output
     export.outputFileType = .mp4
     export.shouldOptimizeForNetworkUse = true
+    // Copying is quick; encoding again takes a while, so how far it has got is passed on.
+    let watcher = Task {
+        while !Task.isCancelled {
+            progress?(Double(export.progress))
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+    }
     await export.export()
+    watcher.cancel()
     guard export.status == .completed else { throw export.error ?? JoinError.failed }
 }

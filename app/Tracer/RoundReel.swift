@@ -19,6 +19,22 @@ struct HoleFilm: Codable, Identifiable, Equatable {
     /// One picture of each shot, inside the round folder: the moment after the ball lands,
     /// with its line and no cards. Missing for a video made before stills were kept.
     var stills: [String]?
+    /// The part that goes into the round video, when it has been trimmed.
+    var start: Double?
+    var end: Double?
+    /// Not a hole: a clip added between holes, such as an intro or the nineteenth hole.
+    var extra: Bool?
+    var title: String?
+
+    var isClip: Bool { extra == true }
+    var range: ClosedRange<Double>? {
+        guard start != nil || end != nil else { return nil }
+        let from = start ?? 0
+        return from...max(from + 0.5, end ?? seconds)
+    }
+    /// How long it runs in the round video.
+    var shown: Double { range.map { $0.upperBound - $0.lowerBound } ?? seconds }
+    var name: String { isClip ? (title?.isEmpty == false ? title! : "Clip") : hole.map { "Hole \($0)" } ?? "A hole" }
 }
 
 /// The hole videos made so far, on disk, so a round can be put together over an
@@ -46,7 +62,48 @@ final class ReelStore {
     func has(hole: Int) -> Bool { films.contains { $0.hole == hole } }
 
     /// "3 holes", as a row's value.
-    var summary: String { films.count == 1 ? "1 hole" : "\(films.count) holes" }
+    var summary: String {
+        let holes = films.filter { !$0.isClip }.count, clips = films.count - holes
+        let named = holes == 1 ? "1 hole" : "\(holes) holes"
+        return clips == 0 ? named : named + (clips == 1 ? " and 1 clip" : " and \(clips) clips")
+    }
+
+    /// The order chosen by hand, when the holes have been dragged about or clips added.
+    private var arrangement: [String] = UserDefaults.standard.stringArray(forKey: "roundOrder") ?? [] {
+        didSet { UserDefaults.standard.set(arrangement, forKey: "roundOrder") }
+    }
+
+    /// Adds a clip that is not a hole: kept whole, shown whole until trimmed, placed last.
+    func keepClip(_ video: URL) async -> Bool {
+        let name = UUID().uuidString + "." + (video.pathExtension.isEmpty ? "mov" : video.pathExtension)
+        let copy = Self.folder.appendingPathComponent(name)
+        do { try FileManager.default.moveItem(at: video, to: copy) } catch { return false }
+        let seconds = (try? await AVURLAsset(url: copy).load(.duration).seconds) ?? 0
+        films.append(HoleFilm(hole: nil, file: name, seconds: seconds.isFinite ? seconds : 0, made: Date(), stills: nil, extra: true))
+        save()
+        return true
+    }
+
+    func trim(_ film: HoleFilm, to range: ClosedRange<Double>) {
+        guard let index = films.firstIndex(where: { $0.id == film.id }) else { return }
+        let whole = range.lowerBound <= 0.05 && range.upperBound >= films[index].seconds - 0.05
+        films[index].start = whole ? nil : range.lowerBound
+        films[index].end = whole ? nil : range.upperBound
+        save()
+    }
+
+    func rename(_ film: HoleFilm, _ title: String) {
+        guard let index = films.firstIndex(where: { $0.id == film.id }) else { return }
+        films[index].title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        save()
+    }
+
+    /// Moves rows of the round as shown, and keeps that order from now on.
+    func move(_ shown: [HoleFilm], from source: IndexSet, to destination: Int) {
+        var order = shown
+        order.move(fromOffsets: source, toOffset: destination)
+        arrangement = order.map(\.id.uuidString)
+    }
 
     /// Keeps a copy of a hole video. A hole has one video: making it again replaces the
     /// earlier one, found by its hole number or, for a video with none, by `earlier`.
@@ -85,6 +142,7 @@ final class ReelStore {
     func clear() {
         for film in films { delete(film) }
         films = []
+        arrangement = []
         background = nil
         roundID = UUID().uuidString
         save()
@@ -167,7 +225,18 @@ final class ReelStore {
             if let at = order.firstIndex(of: hole) { return (0, at, film.made) }
             return (1, hole, film.made)
         }
-        return films.sorted { place($0) < place($1) }
+        let natural = films.sorted { place($0) < place($1) }
+        guard !arrangement.isEmpty else { return natural }
+        // Rows placed by hand keep their place; a hole made since goes after the row it
+        // follows when played, so hole 8 still lands after hole 7.
+        var rank: [String: Double] = [:]
+        for (i, id) in arrangement.enumerated() { rank[id] = Double(i) }
+        var last = -1.0
+        let ranked = natural.enumerated().map { n, film -> (Double, Int, HoleFilm) in
+            if let r = rank[film.id.uuidString] { last = r; return (r, n, film) }
+            return (last + 0.5, n, film)
+        }
+        return ranked.sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map(\.2)
     }
 
     private func save() {
@@ -187,6 +256,7 @@ struct ReelView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(Access.self) private var access
     @State private var joining = false
+    @State private var joined = 0.0
     @State private var selling: PaywallView.Reason?
     @State private var watching: SharedClip?
     @State private var made: URL?
@@ -197,8 +267,24 @@ struct ReelView: View {
     /// The shape of the round video, from its first hole, so the preview has it too.
     @State private var frameSize = CGSize(width: 1080, height: 1920)
     @State private var preview: UIImage?
+    @State private var clipPicks: [PhotosPickerItem] = []
+    @State private var addingClips = false
+    @State private var trimming: TrimTarget?
+    @State private var naming: HoleFilm?
+    @State private var nameText = ""
+
+    /// A row being trimmed, with the clip read so the trim screen can play it.
+    private struct TrimTarget: Identifiable {
+        let film: HoleFilm
+        let analysis: TraceAnalysis
+        var id: UUID { film.id }
+    }
 
     private var films: [HoleFilm] { reel.ordered(by: round) }
+
+    /// The part the round video takes its shape from: the first hole, so an intro clip
+    /// filmed sideways does not turn the whole round wide.
+    private var shapeSource: HoleFilm? { films.first { !$0.isClip } ?? films.first }
 
     /// The round's scorecard, which closes the video when a round with scores is linked.
     private var scorecard: RoundCard? {
@@ -209,44 +295,67 @@ struct ReelView: View {
 
     private var length: String {
         let ending = scorecard.map { $0.seconds + ($0.standingsSeconds ?? 3) } ?? 0
-        let seconds = Int((films.reduce(0) { $0 + $1.seconds } + ending).rounded())
+        let seconds = Int((films.reduce(0) { $0 + $1.shown } + ending).rounded())
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Round video").sonnaLabel()
-                Spacer()
-                if !embedded {
+            // Pushed in a navigation stack, the bar above already says where this is.
+            if !embedded {
+                HStack {
+                    Text("Round video").sonnaLabel()
+                    Spacer()
                     Button("Done") { dismiss() }
                         .font(.sonna(15, .bold))
                         .foregroundStyle(Sonna.ink)
                         .frame(height: 44)
                         .disabled(joining)
                 }
+                .frame(minHeight: 44)
+                .padding(.top, 12)
             }
-            .frame(minHeight: 44)
-            .padding(.top, 12)
-            Text(films.isEmpty ? "No holes yet" : films.count == 1 ? "1 hole ready" : "\(films.count) holes ready").sonnaDisplay()
+            Text(films.isEmpty ? "No holes yet" : "\(reel.summary), \(length)").sonnaDisplay()
                 .padding(.top, 4)
             Text(films.isEmpty
-                 ? "Finish a hole and its video is kept here, ready to be joined into one video of the round."
+                 ? "Finish a hole and its video is kept here, ready to be joined into one video of the round. Add clips of your own too: an intro, a reaction, the nineteenth hole."
                  : scorecard == nil
-                 ? "Every hole video you make is kept here. Join them into one video of the round, \(length) long."
-                 : "Every hole video you make is kept here. Join them into one video of the round, \(length) long, closing on the standings and the scorecard from Sonna Golf.")
+                 ? "Trim each part, drag to change the order, and add clips of your own between the holes."
+                 : "Trim each part, drag to change the order, and add clips of your own. It closes on the standings and the scorecard from Sonna Golf.")
                 .sonnaBody()
                 .padding(.top, 10)
 
-            ScrollView {
-                VStack(spacing: 0) {
-                    Rectangle().fill(Sonna.line).frame(height: 1)
-                    ForEach(films) { film in row(film) }
-                    if scorecard != nil && !films.isEmpty { ending }
+            List {
+                Rectangle().fill(Sonna.line).frame(height: 1)
+                    .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Sonna.paper)
+                ForEach(films) { film in
+                    row(film)
+                        .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Sonna.paper)
                 }
-                .padding(.top, 22)
+                .onMove { reel.move(films, from: $0, to: $1); made = nil }
+                PhotosPicker(selection: $clipPicks, maxSelectionCount: 6, selectionBehavior: .ordered, matching: .videos, preferredItemEncoding: .current) {
+                    HStack(spacing: 10) {
+                        if addingClips { ProgressView() } else { Image(systemName: "plus").font(.sonna(15, .bold)) }
+                        Text(addingClips ? "Adding the clips" : "Add a clip").font(.sonna(15, .bold))
+                        Spacer()
+                    }
+                    .foregroundStyle(Sonna.ink)
+                    .frame(minHeight: 52)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(joining || addingClips)
+                .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Sonna.paper)
+                if scorecard != nil && !films.isEmpty {
+                    ending
+                        .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Sonna.paper)
+                }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .environment(\.defaultMinListRowHeight, 1)
             .scrollBounceBehavior(.basedOnSize)
+            .padding(.top, 18)
 
             if !films.isEmpty {
                 if !access.unlocked {
@@ -281,7 +390,7 @@ struct ReelView: View {
                         if joining {
                             HStack(spacing: 10) {
                                 ProgressView().tint(Sonna.paper)
-                                Text("Joining the holes")
+                                Text(joined > 0.01 ? "Joining the holes \(Int(joined * 100))%" : "Joining the holes").monospacedDigit()
                             }
                         } else {
                             Label("Make the round video", systemImage: "film.stack")
@@ -300,15 +409,48 @@ struct ReelView: View {
         .padding(.bottom, 12)
         .background(Sonna.paper.ignoresSafeArea())
         .interactiveDismissDisabled(joining)
+        .navigationTitle(embedded ? "Round video" : "")
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $shared) { clip in ActivityView(url: clip.url) }
         .sheet(item: $selling) { reason in PaywallView(reason: reason) }
         .fullScreenCover(item: $watching) { clip in
             Watch(url: clip.url, locked: !access.unlocked) { selling = .roundVideo }
         }
         .sheet(isPresented: $choosingBackground) { BackgroundPicker(reel: reel, round: round) }
+        .sheet(item: $trimming) { target in
+            TrimShotView(shot: KeptShot(file: target.film.file, analysis: target.analysis, shot: 0, club: "",
+                                        start: target.film.start ?? 0, end: target.film.end ?? target.film.seconds, extra: true)) { range, _ in
+                reel.trim(target.film, to: range)
+                made = nil
+                trimming = nil
+            } cancel: {
+                trimming = nil
+            }
+        }
+        .alert("Name the clip", isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
+            TextField("Intro", text: $nameText)
+            Button("Save") { if let film = naming { reel.rename(film, nameText) }; naming = nil }
+            Button("Cancel", role: .cancel) { naming = nil }
+        } message: {
+            Text("Only for this list: the clip goes into the video as it is.")
+        }
+        .onChange(of: clipPicks) { _, items in
+            guard !items.isEmpty else { return }
+            clipPicks = []
+            addingClips = true
+            Task {
+                for item in items {
+                    if let clip = try? await item.loadTransferable(type: PickedClip.self) {
+                        if await !reel.keepClip(clip.url) { try? FileManager.default.removeItem(at: clip.url) }
+                    }
+                }
+                made = nil
+                addingClips = false
+            }
+        }
         .onChange(of: reel.background) { made = nil }
-        .task(id: films.first?.id) {
-            guard let first = films.first,
+        .task(id: shapeSource?.id) {
+            guard let first = shapeSource,
                   let track = try? await AVURLAsset(url: reel.url(first)).loadTracks(withMediaType: .video).first,
                   let size = try? await track.load(.naturalSize), size.width > 0, size.height > 0 else { return }
             frameSize = size
@@ -390,20 +532,47 @@ struct ReelView: View {
     private func row(_ film: HoleFilm) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Text(film.hole.map(String.init) ?? "\u{2013}")
-                    .font(.sonna(13, .bold))
-                    .foregroundStyle(Sonna.signalInk)
-                    .frame(width: 28, height: 28)
-                    .background(Sonna.signal, in: Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(film.hole.map { "Hole \($0)" } ?? "A hole")
-                        .font(.sonna(15, .bold))
-                        .foregroundStyle(Sonna.ink)
-                    Text(String(format: "%.0f s", film.seconds))
-                        .font(.sonna(13, .medium))
-                        .foregroundStyle(Sonna.inkMute)
+                Group {
+                    if film.isClip {
+                        Image(systemName: "film").font(.sonna(12, .bold))
+                    } else {
+                        Text(film.hole.map(String.init) ?? "\u{2013}").font(.sonna(13, .bold))
+                    }
                 }
-                Spacer()
+                .foregroundStyle(film.isClip ? Sonna.ink : Sonna.signalInk)
+                .frame(width: 28, height: 28)
+                .background(film.isClip ? Sonna.paperSoft : Sonna.signal, in: Circle())
+                Button {
+                    guard film.isClip else { return }
+                    nameText = film.title ?? ""
+                    naming = film
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(film.name)
+                            .font(.sonna(15, .bold))
+                            .foregroundStyle(Sonna.ink)
+                        Text(String(format: "%.0f s", film.shown) + (film.range == nil ? "" : " \u{00B7} trimmed") + (film.isClip && film.title == nil ? " \u{00B7} tap to name" : ""))
+                            .font(.sonna(13, .medium))
+                            .foregroundStyle(Sonna.inkMute)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .disabled(!film.isClip)
+                Button {
+                    Task {
+                        if let analysis = try? await untracedClip(input: reel.url(film)) { trimming = TrimTarget(film: film, analysis: analysis) }
+                    }
+                } label: {
+                    Image(systemName: "scissors")
+                        .font(.sonna(15, .semibold))
+                        .foregroundStyle(Sonna.inkMute)
+                        .frame(width: 40, height: 44)
+                }
+                .buttonStyle(.borderless)
+                .disabled(joining)
+                .accessibilityLabel("Trim \(film.name)")
                 Button {
                     reel.remove(film)
                     made = nil
@@ -411,10 +580,11 @@ struct ReelView: View {
                     Image(systemName: "trash")
                         .font(.sonna(15, .semibold))
                         .foregroundStyle(Sonna.inkMute)
-                        .frame(width: 44, height: 44)
+                        .frame(width: 40, height: 44)
                 }
+                .buttonStyle(.borderless)
                 .disabled(joining)
-                .accessibilityLabel(film.hole.map { "Remove hole \($0)" } ?? "Remove this hole")
+                .accessibilityLabel("Remove \(film.name)")
             }
             .frame(minHeight: 56)
             Rectangle().fill(Sonna.line).frame(height: 1)
@@ -423,16 +593,21 @@ struct ReelView: View {
 
     private func join() {
         joining = true
+        joined = 0
         let parts = films.map { reel.url($0) }
+        let ranges = films.map(\.range)
+        let shape = shapeSource.flatMap { source in films.firstIndex { $0.id == source.id } } ?? 0
         let url = TraceModel.exportURL("round-video")
         let card = scorecard
         Task {
             do {
-                try await Task.detached(priority: .userInitiated) { try await joinFilms(parts, scorecard: card, to: url) }.value
+                try await Task.detached(priority: .userInitiated) { try await joinFilms(parts, ranges: ranges, shapeFrom: shape, scorecard: card, to: url) { done in
+                    Task { @MainActor in joined = max(joined, done) }
+                } }.value
                 made = url
                 let name = round.map { !$0.event.isEmpty ? $0.event : $0.course } ?? ""
                 await library?.keep(url, kind: .round, title: name.isEmpty ? "Round video" : name,
-                                    detail: films.count == 1 ? "1 hole" : "\(films.count) holes")
+                                    detail: reel.summary)
                 if access.unlocked { shared = SharedClip(url: url) } else { watching = SharedClip(url: url) }
             } catch {
                 failed = true

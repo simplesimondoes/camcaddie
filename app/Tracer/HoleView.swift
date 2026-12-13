@@ -11,8 +11,12 @@ struct HoleView<Sources: View>: View {
     let rounds: RoundStore
     let reel: ReelStore
     let library: LibraryStore
+    let highlights: HighlightStore
     @ViewBuilder let sources: () -> Sources
     @State private var clearing = false
+    /// The clip whose caption is being typed, and the text so far.
+    @State private var captioning: KeptShot?
+    @State private var captionText = ""
     @State private var editing = false
     @State private var finishing = false
     @State private var choosing = false
@@ -40,26 +44,16 @@ struct HoleView<Sources: View>: View {
         var parts: [String] = []
         if let par = details.overlay.par { parts.append("Par \(par)") }
         if !details.overlay.course.isEmpty { parts.append(details.overlay.course) }
-        let count = hole.shots.isEmpty ? "No shots filmed yet" : hole.shots.count == 1 ? "1 shot filmed" : "\(hole.shots.count) shots filmed"
+        let shots = hole.golfShots.count, clips = hole.shots.count - shots
+        var count = hole.shots.isEmpty ? "No shots filmed yet" : shots == 1 ? "1 shot filmed" : "\(shots) shots filmed"
+        if clips > 0 { count += clips == 1 ? ", 1 clip" : ", \(clips) clips" }
         return (parts + [count]).joined(separator: " \u{00B7} ")
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Hole video").sonnaLabel()
-                Spacer()
-                if !hole.shots.isEmpty {
-                    Button("Clear the hole") { clearing = true }
-                        .font(.sonna(14, .semibold))
-                        .foregroundStyle(Sonna.inkMute)
-                        .frame(minHeight: 44)
-                }
-            }
-            .frame(minHeight: 44)
-            .padding(.top, 4)
             Text(title).sonnaDisplay()
-                .padding(.top, 6)
+                .padding(.top, 4)
             Text(subtitle).sonnaBody()
                 .padding(.top, 8)
             if hole.shots.isEmpty {
@@ -125,18 +119,39 @@ struct HoleView<Sources: View>: View {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 12)
+        .navigationTitle("Hole video")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !hole.shots.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Clear") { clearing = true }
+                        .accessibilityLabel("Clear the hole")
+                }
+            }
+        }
+        .alert("Caption", isPresented: Binding(get: { captioning != nil }, set: { if !$0 { captioning = nil } })) {
+            TextField("The walk up 18", text: $captionText)
+            Button("Save") { if let clip = captioning { hole.caption(clip, captionText) }; captioning = nil }
+            Button("Cancel", role: .cancel) { captioning = nil }
+        } message: {
+            Text("Shown on the clip in the video. Leave it empty for none.")
+        }
         .confirmationDialog("Clear this hole?", isPresented: $clearing, titleVisibility: .visible) {
-            Button("Clear \(hole.shots.count == 1 ? "1 shot" : "\(hole.shots.count) shots")", role: .destructive) {
-                hole.clear()
-                details.overlay.shot = hole.nextShot(for: details.playing)
+            Button("Clear \(hole.shots.count == 1 ? "1 clip" : "\(hole.shots.count) clips")", role: .destructive) {
+                let starred = highlights.take(from: hole, details: details)
+                Task {
+                    await starred.value
+                    hole.clear()
+                    details.overlay.shot = hole.nextShot(for: details.playing)
+                }
             }
         } message: {
-            Text("The shots come out of this hole video. Videos you already saved stay in Videos.")
+            Text("Everything comes out of this hole video. Starred shots stay in your highlights, and videos you already saved stay in Videos.")
         }
         .sheet(isPresented: $editing) { DetailsView(details: details, round: rounds.round, rounds: rounds, midHole: !hole.shots.isEmpty) }
         .sheet(isPresented: $choosing) { PlayersView(details: details, hole: hole, round: rounds.round, made: reel.films.count) }
         .sheet(isPresented: $finishing) {
-            FinishHoleView(hole: hole, details: details, rounds: rounds, reel: reel) { finishing = false }
+            FinishHoleView(hole: hole, details: details, rounds: rounds, reel: reel, highlights: highlights) { finishing = false }
         }
         .sheet(isPresented: $reeling) { ReelView(reel: reel, round: rounds.round, details: details, library: library) }
         .sheet(item: $describing) { shot in
@@ -204,11 +219,13 @@ struct HoleView<Sources: View>: View {
     private func row(_ shot: KeptShot) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                Button { describing = shot } label: {
+                Button {
+                    if shot.isClip { captionText = shot.club; captioning = shot } else { describing = shot }
+                } label: {
                     HStack(spacing: 14) {
                         ShotThumbnail(shot: shot, colour: details.colour(shot.player))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(shot.club.isEmpty ? "Shot \(shot.shot)" : shot.club)
+                            Text(shot.club.isEmpty ? (shot.isClip ? "Clip" : "Shot \(shot.shot)") : shot.club)
                                 .font(.sonna(15, .bold))
                                 .foregroundStyle(Sonna.ink)
                             Text(caption(shot))
@@ -221,16 +238,17 @@ struct HoleView<Sources: View>: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Shot \(shot.shot) details")
-                .accessibilityHint("Choose the player, the club and the distance")
-                Button { redrawing = shot } label: {
-                    Image(systemName: "pencil.and.outline")
+                .accessibilityLabel(shot.isClip ? "Clip caption" : "Shot \(shot.shot) details")
+                .accessibilityHint(shot.isClip ? "Type what shows on the clip" : "Choose the player, the club and the distance")
+                Button { hole.star(shot, !shot.isStarred) } label: {
+                    Image(systemName: shot.isStarred ? "star.fill" : "star")
                         .font(.sonna(15, .semibold))
-                        .foregroundStyle(shot.analysis.hasLine ? Sonna.inkMute : Sonna.ink)
+                        .foregroundStyle(shot.isStarred ? Sonna.signalText : Sonna.inkMute)
                         .frame(width: 40, height: 44)
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel("Draw the line on shot \(shot.shot)")
+                .accessibilityLabel(shot.isStarred ? "In the highlights" : "Add to the highlights")
+                .accessibilityAddTraits(shot.isStarred ? .isSelected : [])
                 Button { trimming = shot } label: {
                     Image(systemName: "scissors")
                         .font(.sonna(15, .semibold))
@@ -240,6 +258,11 @@ struct HoleView<Sources: View>: View {
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Trim shot \(shot.shot)")
                 Menu {
+                    if !shot.isClip {
+                        Button { redrawing = shot } label: {
+                            Label("Draw the line", systemImage: "pencil.and.outline")
+                        }
+                    }
                     Button {
                         exportShot(shot)
                     } label: {
@@ -282,7 +305,7 @@ struct HoleView<Sources: View>: View {
                         .frame(width: 40, height: 44)
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel("More for shot \(shot.shot): save or share it, line on or off, replace the clip, remove")
+                .accessibilityLabel(shot.isClip ? "More for this clip: save or share it, replace it, remove" : "More for shot \(shot.shot): draw the line, save or share it, line on or off, replace the clip, remove")
             }
             .padding(.vertical, 8)
             Rectangle().fill(Sonna.line).frame(height: 1)
@@ -316,6 +339,11 @@ struct HoleView<Sources: View>: View {
 
     private func caption(_ shot: KeptShot) -> String {
         var parts = [String(format: "%.1f s", shot.seconds)]
+        if shot.isClip {
+            if swapping == shot.id { return "Swapping the clip\u{2026}" }
+            if exporting == shot.id { return "Making the video \(Int(exportProgress * 100))%" }
+            return (parts + ["not a shot", shot.club.isEmpty ? "tap to add a caption" : nil].compactMap { $0 }).joined(separator: " \u{00B7} ")
+        }
         // Said early: a long caption is cut short at the end.
         if swapping == shot.id { return "Swapping the clip\u{2026}" }
         if exporting == shot.id { return "Making the video \(Int(exportProgress * 100))%" }
@@ -360,12 +388,21 @@ struct ShotThumbnail: View {
                 for p in points.dropFirst() { path.addLine(to: CGPoint(x: p.x * k + dx, y: p.y * k + dy)) }
                 context.stroke(path, with: .color(Players.tint(colour)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
             }
-            Text("\(shot.shot)")
-                .font(.sonna(11, .bold))
-                .foregroundStyle(Sonna.signalInk)
-                .frame(width: 18, height: 18)
-                .background(Players.tint(colour), in: Circle())
-                .padding(3)
+            Group {
+                if shot.isClip {
+                    Image(systemName: "film").font(.sonna(9, .bold))
+                        .foregroundStyle(Sonna.ink)
+                        .frame(width: 18, height: 18)
+                        .background(.white, in: Circle())
+                } else if shot.shot > 0 {
+                    Text("\(shot.shot)")
+                        .font(.sonna(11, .bold))
+                        .foregroundStyle(Sonna.signalInk)
+                        .frame(width: 18, height: 18)
+                        .background(Players.tint(colour), in: Circle())
+                }
+            }
+            .padding(3)
         }
         .frame(width: box.width, height: box.height)
         .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -394,6 +431,7 @@ struct FinishHoleView: View {
     @Bindable var details: ShotDetails
     let rounds: RoundStore
     let reel: ReelStore
+    let highlights: HighlightStore
     let close: () -> Void
     /// The copy of this hole's video kept for the round video, once one is made.
     @State private var kept: UUID?
@@ -497,6 +535,8 @@ struct FinishHoleView: View {
                 }
                 .buttonStyle(SonnaButtonStyle())
                 Button {
+                    // Taken now, with this hole's cards, before the details move on to the next hole.
+                    let starred = highlights.take(from: hole, details: details)
                     let played = details.overlay.hole
                     details.advance(strokes: strokes)
                     let before = rounds.round
@@ -506,7 +546,11 @@ struct FinishHoleView: View {
                         if let played, let following = round.hole(after: played) { details.overlay.hole = following }
                         details.take(round, .card, midHole: false)
                     }
-                    hole.clear()
+                    Task {
+                        // The starred shots are copied with this hole's cards before it is cleared.
+                        await starred.value
+                        hole.clear()
+                    }
                     close()
                     if rounds.isLinked {
                         // The hole may already be scored in Sonna Golf, whose figures then count.
@@ -635,7 +679,7 @@ struct TrimShotView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Trim shot \(shot.shot)").sonnaLabel()
+                Text(shot.isClip || shot.shot == 0 ? "Trim" : "Trim shot \(shot.shot)").sonnaLabel()
                 Spacer()
                 Button("Cancel", action: cancel)
                     .font(.sonna(15, .bold))
