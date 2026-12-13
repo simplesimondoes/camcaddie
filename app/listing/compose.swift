@@ -2,7 +2,7 @@ import AppKit
 import CoreText
 // compose.swift <fonts dir> <out.png> <dark|light> <eyebrow> <lead> <em> <sub or ""> <image> [<second image>]
 let a = CommandLine.arguments
-for f in ["InterTight-ExtraBold.ttf", "InterTight-Medium.ttf", "InterTight-Bold.ttf", "InstrumentSerif-Italic.woff"] {
+for f in ["InterTight-ExtraBold.ttf", "InterTight-Medium.ttf", "InterTight-Bold.ttf"] {
     CTFontManagerRegisterFontsForURL(URL(fileURLWithPath: a[1] + "/" + f) as CFURL, .process, nil)
 }
 let dark = a[3] == "dark"
@@ -11,12 +11,12 @@ let space = CGColorSpace(name: CGColorSpace.sRGB)!
 let ctx = CGContext(data: nil, width: Int(W), height: Int(H), bitsPerComponent: 8, bytesPerRow: 0,
                     space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
 func rgb(_ v: Int, _ al: CGFloat = 1) -> CGColor { CGColor(srgbRed: CGFloat((v >> 16) & 255) / 255, green: CGFloat((v >> 8) & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: al) }
-// Sonna Golf's store colours: ink, paper, signal, forest.
-let ink = 0x0A1F16, paper = 0xF4F1E8, signal = 0xC8E636, forest = 0x1F7A3A
+// Sonna Tracer's colours (brand/brand-guidelines.md): deep, ice, electric, and the accent for text on light.
+let ink = 0x142D49, paper = 0xF0F6FF, signal = 0x60B9FF, forest = 0x1F6FB8
 if dark {
     ctx.setFillColor(rgb(ink)); ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
-    // radial-gradient(120% 70% at 85% 100%, #163a22 0%, ink 55%)
-    let g = CGGradient(colorsSpace: space, colors: [rgb(0x163A22), rgb(ink)] as CFArray, locations: [0, 1])!
+    // radial-gradient(120% 70% at 85% 100%, #1d3d60 0%, ink 55%)
+    let g = CGGradient(colorsSpace: space, colors: [rgb(0x1D3D60), rgb(ink)] as CFArray, locations: [0, 1])!
     ctx.saveGState()
     ctx.translateBy(x: W * 0.85, y: 0); ctx.scaleBy(x: 1.2 * W / (0.7 * H), y: 1)
     ctx.drawRadialGradient(g, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 0.7 * H * 0.55 * 1.4, options: [.drawsAfterEndLocation])
@@ -40,8 +40,8 @@ eyebrow.append(NSAttributedString(string: a[4].uppercased(), attributes: [.font:
 var y = centred(eyebrow, top: 150)
 let lead = NSMutableParagraphStyle(); lead.alignment = .center; lead.maximumLineHeight = size * 1.0; lead.minimumLineHeight = size * 1.0
 let head = NSMutableAttributedString(string: a[5] + "\n", attributes: [.font: NSFont(name: "InterTight-ExtraBold", size: size)!, .foregroundColor: NSColor(cgColor: fore)!, .paragraphStyle: lead, .kern: -size * 0.035])
-let emStyle = NSMutableParagraphStyle(); emStyle.alignment = .center; emStyle.maximumLineHeight = size * 1.08; emStyle.minimumLineHeight = size * 1.08
-head.append(NSAttributedString(string: a[6], attributes: [.font: NSFont(name: "InstrumentSerif-Italic", size: size * 1.1)!, .foregroundColor: NSColor(cgColor: accent)!, .paragraphStyle: emStyle, .kern: -size * 0.011]))
+// The second line in the accent, the way the site sets its headline.
+head.append(NSAttributedString(string: a[6], attributes: [.font: NSFont(name: "InterTight-ExtraBold", size: size)!, .foregroundColor: NSColor(cgColor: accent)!, .paragraphStyle: lead, .kern: -size * 0.035]))
 y = centred(head, top: y + size * 0.32)
 if !a[7].isEmpty {
     let sub = NSAttributedString(string: a[7], attributes: [.font: NSFont(name: "InterTight-Bold", size: size * 0.36)!, .foregroundColor: NSColor(cgColor: rgb(dark ? paper : ink, 0.8))!, .paragraphStyle: centre])

@@ -12,7 +12,7 @@ Golf shot tracer and scores
 
 ## Promotional text (170)
 
-Trace a single shot, a whole hole or your full round. Score in Sonna Golf and the hole, par and every score go on the video for you.
+Good shots deserve an audience. Trace a single shot, a whole hole or your full round, and score in Sonna Golf to put every score on the video for you.
 
 ## Keywords (100)
 
@@ -20,7 +20,9 @@ ball flight,swing,video,reels,shorts,tiktok,youtube,scorecard,vlog,highlights,ya
 
 ## Description (4000)
 
-Trace the shot. Post the hole.
+Good shots deserve an audience.
+
+Capture it. Trace it. Show your mates.
 
 Sonna Tracer draws the ball's flight onto your golf clips and writes the hole, the club and the score on top. Film a single shot for a Reel, play a hole for a Short, or keep every hole for one video of the round for YouTube.
 
@@ -65,20 +67,21 @@ Privacy: https://sonnatracer.com/privacy
 
 ## Screenshots (6.9 inch, 1320 x 2868)
 
-In `screenshots/`, in this order. Styled like the Sonna Golf store set: dark and cream slides in
-turn, a dotted label, the second line in Instrument Serif italic, Apple's iPhone frame, 9:41.
+In `screenshots/` (and `screenshots-6.3/` at 1206 x 2622), in this order. Since 1.2 in the Sonna Tracer
+look (`brand/brand-guidelines.md`): deep blue and ice slides in turn, a dotted label, the second line in
+the accent, Inter Tight throughout, Apple's iPhone frame, 9:41.
 
 | # | Label | Headline | Shows |
 |---|---|---|---|
-| 1 | Golf shot tracer | Trace the shot. *Post the hole.* | Traced drive with banner and card |
+| 1 | Golf shot tracer | Good shots deserve *an audience.* | Traced drive with banner and card |
 | 2 | Shot · Hole · Round | One shot, one hole *or the whole round.* | The hole list |
-| 3 | With Sonna Golf scoring | Your scores, *already on screen.* | A linked Sonna Golf round |
+| 3 | With Sonna Golf scoring | Your scores, *already on screen.* | Home with a linked Sonna Golf round |
 | 4 | Social or long form | Upright for Reels. *Wide for YouTube.* | A wide video and an upright one |
 | 5 | Like on TV | Yards count up. *Landings zoom in.* | Counting yardage and the landing circle |
 | 6 | Draw it yourself | Lost the ball? *Draw the line.* | Draw step 3 |
 | 7 | Round complete | Finish on *the full scorecard.* | The round scorecard over a shot from the round (the putt on 17) |
 
-Every frame and screen is real app output with made-up names and scores. Slides 1, 5 and 7 were redone for 1.0 with the Sonna Tracer logo: the drive by `camtrace film`, the scorecard by `camtrace scorecard --background` at the phone screen's shape. The video frames were
+Every frame and screen is real app output with made-up names and scores. For 1.2 the whole set was redone in blue: the engine frames re-rendered with the new overlay, the app screens captured from the restyled app (screenshots 263 to 265), the composer recoloured. Slides 1, 5 and 7 were redone for 1.0 with the Sonna Tracer logo: the drive by `camtrace film`, the scorecard by `camtrace scorecard --background` at the phone screen's shape. The video frames were
 rendered by the engine at the phone screen's own shape (clips cropped first with `crop.swift` /
 `cropv.swift`), so they fill the screen with the banner and cards laid out for it.
 
@@ -101,6 +104,16 @@ IN-APP PURCHASES
 Free: tracing shots and sharing hole and single-shot videos, with the Sonna Tracer logo on the video. A round video can be made and watched for free; saving or sharing it needs Tracer Pro (monthly, or yearly with a 7 day free trial) or a Round Pass (one round video, consumable). Tracer Pro also takes the logo off and unlocks the colour looks. Restore purchases is on the paywall.
 
 The app uses the camera and microphone to film shots, and the photo library to save finished videos. Clips are picked with the system photo picker.
+
+## What's New (1.2)
+
+A fresh look. Same great shots.
+
+Sonna Tracer has a new visual identity as part of the growing Sonna family. A new icon, a fresh blue colour palette and a refreshed look throughout.
+
+Good shots still deserve an audience.
+
+Go on. Show the group chat.
 
 ## What's New (build 0.1 (3))
 
