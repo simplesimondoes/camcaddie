@@ -88,29 +88,44 @@ struct RoundHub: View {
     }
 
     private func card(icon: String, title: String, detail: String, highlighted: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(alignment: .top, spacing: 14) {
-                Image(systemName: icon)
-                    .font(.sonna(16, .semibold))
-                    .foregroundStyle(Sonna.signalInk)
-                    .frame(width: 38, height: 38)
-                    .background(Sonna.signal, in: Circle())
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.sonna(17, .bold)).foregroundStyle(Sonna.ink)
-                    Text(detail).font(.sonna(14, .medium)).foregroundStyle(Sonna.inkMute)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.sonna(13, .bold)).foregroundStyle(Sonna.inkMute)
-                    .padding(.top, 12)
+        Button(action: action) { HubCard(icon: icon, title: title, detail: detail, highlighted: highlighted) }
+            .buttonStyle(.plain)
+    }
+}
+
+/// One way in, as the Round and Trace tabs show them: an icon, what it is, and one line on
+/// what it is for, so the choices read apart at a glance.
+struct HubCard: View {
+    let icon: String
+    let title: String
+    let detail: String
+    var highlighted = false
+    /// The Trace tab's shorter cards, with room left for the clip above them.
+    var compact = false
+
+    var body: some View {
+        HStack(alignment: compact ? .center : .top, spacing: 14) {
+            Image(systemName: icon)
+                .font(.sonna(compact ? 15 : 16, .semibold))
+                .foregroundStyle(Sonna.signalInk)
+                .frame(width: compact ? 36 : 38, height: compact ? 36 : 38)
+                .background(Sonna.signal, in: Circle())
+            VStack(alignment: .leading, spacing: compact ? 2 : 4) {
+                Text(title).font(.sonna(compact ? 16 : 17, .bold)).foregroundStyle(Sonna.ink)
+                Text(detail).font(.sonna(compact ? 13 : 14, .medium)).foregroundStyle(Sonna.inkMute)
+                    .lineLimit(compact ? 2 : nil)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Sonna.paperSoft, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Sonna.signal, lineWidth: highlighted ? 2 : 0))
-            .contentShape(Rectangle())
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.sonna(13, .bold)).foregroundStyle(Sonna.inkMute)
+                .padding(.top, compact ? 0 : 12)
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .padding(.vertical, compact ? 11 : 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Sonna.paperSoft, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Sonna.signal, lineWidth: highlighted ? 2 : 0))
+        .contentShape(Rectangle())
     }
 }

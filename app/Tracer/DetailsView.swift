@@ -102,12 +102,45 @@ struct DetailsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.webAuthenticationSession) private var web
     @State private var selling = false
+    /// Where the course and score come from. Opens on Sonna Golf once a round is linked
+    /// or the account connected, and on typing it in before then.
+    @State private var source: Source?
+
+    enum Source: String, CaseIterable, Identifiable {
+        case manual = "Type it in", sonnaGolf = "Sonna Golf"
+        var id: Self { self }
+    }
+
+    private var shown: Source {
+        if rounds == nil { return .manual }
+        return source ?? ((rounds?.round != nil || rounds?.isConnected == true) ? .sonnaGolf : .manual)
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                if let rounds { sonnaGolf(rounds) }
-                Section(rounds == nil ? "Hole" : "Or type it in") {
+                if rounds != nil {
+                    Section {
+                        Picker("Course and score from", selection: Binding(get: { shown }, set: { source = $0 })) {
+                            ForEach(Source.allCases) { Text($0.rawValue).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                    } footer: {
+                        Text(shown == .manual
+                             ? "Type the course, hole and score for the card on the video."
+                             : "Scoring in Sonna Golf? The course, hole, par, length and score come from your round.")
+                    }
+                }
+                if shown == .sonnaGolf, let rounds {
+                    sonnaGolf(rounds)
+                    if rounds.round != nil {
+                        Section("Hole") { NumberRow(label: "Hole", value: $details.overlay.hole, range: 1...18) }
+                    }
+                }
+                if shown == .manual {
+                Section("Hole") {
                     TextField("Course name", text: $details.overlay.course)
                         .textInputAutocapitalization(.words)
                         .autocorrectionDisabled()
@@ -156,6 +189,7 @@ struct DetailsView: View {
                     Text("Score")
                 } footer: {
                     if details.ownerOut { Text("You are not in this video. Names and scores are set under Players.") }
+                }
                 }
                 Section("This shot") {
                     NumberRow(label: "Shot number", value: $details.overlay.shot, range: 1...20)

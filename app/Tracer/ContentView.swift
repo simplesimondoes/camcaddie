@@ -19,6 +19,8 @@ struct ContentView: View {
     @State private var roundPath: [RoundPage] = []
     @State private var highlights = HighlightStore()
     @State private var clipPicks: [PhotosPickerItem] = []
+    /// How tall the cards stand on the Trace tab, so the clip ends where they begin.
+    @State private var cardsHeight: CGFloat = 230
     @State private var addingClips = false
     @State private var choosing = false
     @State private var showCourse = false
@@ -334,18 +336,20 @@ struct ContentView: View {
                         .frame(height: 110)
                 }
                 .overlay(alignment: .bottom) {
+                    // A long, light fade: the clip still shows behind the round line, and the
+                    // blue is only solid where the cards begin.
                     LinearGradient(stops: [
                         .init(color: Sonna.paper.opacity(0), location: 0),
-                        .init(color: Sonna.paper.opacity(0.12), location: 0.3),
-                        .init(color: Sonna.paper.opacity(0.45), location: 0.6),
-                        .init(color: Sonna.paper.opacity(0.82), location: 0.85),
+                        .init(color: Sonna.paper.opacity(0.06), location: 0.35),
+                        .init(color: Sonna.paper.opacity(0.3), location: 0.65),
+                        .init(color: Sonna.paper.opacity(0.75), location: 0.88),
                         .init(color: Sonna.paper, location: 1),
                     ], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 170)
+                    .frame(height: 150)
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
-                // Ends just under the clip's own shot card, where the buttons begin.
-                .padding(.bottom, 270)
+                // Ends where the cards begin.
+                .padding(.bottom, cardsHeight)
                 .ignoresSafeArea(edges: .top)
 
             ways
@@ -369,38 +373,35 @@ struct ContentView: View {
                 .frame(minHeight: 44)
             }
             .buttonStyle(.plain)
-            if !hole.shots.isEmpty {
-                Button { openHole() } label: {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(details.overlay.hole.map { "Hole \($0) in progress" } ?? "A hole in progress")
-                                .font(.sonna(16, .bold))
-                            Text(hole.shots.count == 1 ? "1 shot so far" : "\(hole.shots.count) shots so far")
-                                .font(.sonna(13, .medium)).opacity(0.75)
-                        }
-                        Spacer()
-                        Text("Continue").font(.sonna(15, .bold))
-                        Image(systemName: "chevron.right").font(.sonna(12, .bold))
+            VStack(spacing: 8) {
+                if !hole.shots.isEmpty {
+                    Button { openHole() } label: {
+                        HubCard(icon: "flag.fill",
+                                title: details.overlay.hole.map { "Hole \($0) in progress" } ?? "A hole in progress",
+                                detail: hole.shots.count == 1 ? "1 shot so far. Add the next one." : "\(hole.shots.count) shots so far. Add the next one.",
+                                highlighted: true, compact: true)
                     }
-                    .foregroundStyle(Sonna.ink)
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 60)
-                    .background(Sonna.paperSoft, in: RoundedRectangle(cornerRadius: 18))
+                    .buttonStyle(.plain)
+                }
+                // Three ways to the same tracer, told apart by where the clip is.
+                PhotosPicker(selection: $picks, maxSelectionCount: 12, selectionBehavior: .ordered, matching: .videos, preferredItemEncoding: .current) {
+                    HubCard(icon: "photo.on.rectangle", title: "From your photos",
+                            detail: "A swing you filmed with the Camera. Pick several for a whole hole.",
+                            highlighted: hole.shots.isEmpty, compact: true)
                 }
                 .buttonStyle(.plain)
-                .padding(.bottom, 8)
+                Button { showCamera = true } label: {
+                    HubCard(icon: "video.fill", title: "Record a shot",
+                            detail: "Film the swing now, phone held still behind the ball.", compact: true)
+                }
+                .buttonStyle(.plain)
+                Button { showFiles = true } label: {
+                    HubCard(icon: "folder", title: "From Files",
+                            detail: "A clip from AirDrop, a drive or another camera.", compact: true)
+                }
+                .buttonStyle(.plain)
             }
-            PhotosPicker(selection: $picks, maxSelectionCount: 12, selectionBehavior: .ordered, matching: .videos, preferredItemEncoding: .current) {
-                Label("Trace a clip", systemImage: "scope")
-            }
-            .buttonStyle(SonnaButtonStyle(variant: .signal))
-            .padding(.bottom, 8)
-            HStack(spacing: 8) {
-                Button { showCamera = true } label: { Label("Record", systemImage: "video.fill") }
-                    .buttonStyle(SonnaButtonStyle(variant: .soft))
-                Button { showFiles = true } label: { Label("From Files", systemImage: "folder") }
-                    .buttonStyle(SonnaButtonStyle(variant: .soft))
-            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardsHeight = $0 + 12 }
         }
     }
 
